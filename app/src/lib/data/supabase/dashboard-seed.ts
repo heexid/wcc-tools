@@ -25,7 +25,7 @@ export function dashboardSeed(): Seed {
       return {
         [dashboardKeys.catalog]: settle(filterCatalogWith(sb)),
         [dashboardKeys.count]: settle(countBookingsWith(sb)),
-        [dashboardKeys.kpis(today)]: settle(getKpisWith(sb, kpiMonth(today))),
+        [dashboardKeys.kpis(kpiMonth(today))]: settle(getKpisWith(sb, kpiMonth(today))),
         [dashboardKeys.week(today)]: settle(listAllBookingsWith(sb, weekQuery(today))),
         [dashboardKeys.upcoming(today)]: settle(listAllBookingsWith(sb, upcomingQuery(today))),
         [dashboardKeys.calendar(defaultCalendarQuery(today))]: settle(listAllBookingsWith(sb, defaultCalendarQuery(today))),

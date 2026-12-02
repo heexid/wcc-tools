@@ -11,7 +11,7 @@ import { DayCalendar } from "./DayCalendar";
 import { MonthCalendar, shiftMonth } from "./MonthCalendar";
 import { WeekCalendar, weekStartOf } from "./WeekCalendar";
 import { Skeleton } from "@/components/ds/Loading";
-import { initialCalendarWindow, isISO, rangeOf, windowOf } from "@/lib/booking/calendar-window";
+import { initialCalendarWindow, isISO, monthOfAnchor, rangeOf, windowOf } from "@/lib/booking/calendar-window";
 
 // Calendar card (Figma 01: 998 wide, 1px border, radius card, surface/default): Calendar/Header + the
 // range body (Month F7 · Week / Day F8). URL: `view=day|week` (Month is the default, no param) and
@@ -29,11 +29,14 @@ export function BookingCalendar({
   onOpenBooking,
   onNewBooking,
   onVisibleRange,
+  onMonth,
   loading,
 }: {
   loading?: boolean;
   /** The days on screen (month grid incl. outside days, the week, or the day): the page loads only these (P6). */
   onVisibleRange?: (r: { from: ISODate; to: ISODate }) => void;
+  /** The month that's open (`YYYY-MM`, the anchor's month): ‹ ›, arrow keys, Today, back / forward. The KPIs follow it. */
+  onMonth?: (ym: string) => void;
   className?: string;
   rows: BookingRow[];
   crew: Map<string, Crew>;
@@ -84,6 +87,10 @@ export function BookingCalendar({
   useEffect(() => {
     onVisibleRange?.(visible);
   }, [visible.from, visible.to]); // eslint-disable-line react-hooks/exhaustive-deps -- report on window change only
+  const month = monthOfAnchor(anchor);
+  useEffect(() => {
+    onMonth?.(month);
+  }, [month]); // eslint-disable-line react-hooks/exhaustive-deps -- report on month change only
   const head = {
     month: { title: formatMonthYear(y, m), unit: "month", step: (d: ISODate, k: number) => shiftMonth(d, k) },
     week: { title: formatWeekRange(weekStart, addDays(weekStart, 6)), unit: "week", step: (d: ISODate, k: number) => addDays(d, 7 * k) },

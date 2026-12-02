@@ -68,7 +68,7 @@ Test matrix: new booking → draft, first DP → partially_paid, first Full → 
 - Shared `useBookingFilters()` ↔ URL search params, including `crew=id1,id2` (multi-select, OR within crew; query via `booking_crew`).
 - Calendar: month grid (6×7), week (7 columns of `<WeekCard>`, day header → day view, empty-day quick add, 5 cards + "+N more"), day (summary bar + `<DayRow>` list, empty state). `view` + `date` in the URL; switching views keeps the anchor date and filters. Query by visible range. Chips coloured by `status`. Crew avatars open `<CrewSchedulePopover>`.
 - Table: server-side sort and pagination (`range()`). No row actions menu: a row (or its chevron) opens the detail panel (INTERACTIONS 1.22).
-- KPI row: bookings this month, outstanding balance, collected this month.
+- KPI row, for the month open in the calendar (PRD US-12 "KPI month"): Bookings on {Month}, Outstanding balance on {Month} (Partially paid dated in that month), Collected on {Month}; trend vs the month before.
 - Upcoming rail: the next 7 days.
 
 ## 7. Booking detail + edit + follow-up invoice (Day 8–10)

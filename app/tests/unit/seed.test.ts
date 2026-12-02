@@ -71,14 +71,24 @@ describe("seed — Figma screen values", () => {
     expect(nov(db).some((b) => b.status === "canceled")).toBe(false);
     expect(filterBookings(db, { view: "table" }).some((b) => b.status === "canceled")).toBe(true);
   });
-  it("KPIs: outstanding Rp 48.750.000 · 14 bookings, collected Rp 61.200.000, +12,4% vs Oct", () => {
+  it("KPIs: Nov outstanding Rp 42.500.000 · 8 bookings, collected Rp 61.200.000, +12,4% vs Oct", () => {
     const k = computeKpis(db, "2026-11");
-    expect(k.outstanding).toBe(48_750_000);
-    expect(k.outstandingCount).toBe(14);
+    expect(k.outstanding).toBe(42_500_000);
+    expect(k.outstandingCount).toBe(8);
     expect(k.collectedThisMonth).toBe(61_200_000);
     expect(k.collectedPrevMonth).toBe(54_450_000);
     expect(((k.collectedThisMonth / k.collectedPrevMonth - 1) * 100).toFixed(1)).toBe("12.4");
     expect(k.bookingsPrevMonth).toBe(20);
+  });
+  it("KPIs follow the open month: outstanding counts only that month's Partially paid bookings (Figma's Rp 48.750.000 = Oct + Nov + Dec)", () => {
+    const pick = (ym: string) => {
+      const k = computeKpis(db, ym);
+      return [k.bookingsThisMonth, k.outstanding, k.outstandingCount, k.collectedThisMonth];
+    };
+    expect(pick("2026-10")).toEqual([20, 2_250_000, 5, 54_450_000]);
+    expect(pick("2026-12")).toEqual([1, 4_000_000, 1, 0]);
+    expect(pick("2027-01")).toEqual([0, 0, 0, 0]);
+    expect(["2026-10", "2026-11", "2026-12"].reduce((s, m) => s + computeKpis(db, m).outstanding, 0)).toBe(48_750_000);
   });
   it("KNOWN FIGMA INCONSISTENCY (F6 decides): KPI says 24 Nov bookings, the calendar shows 18", () => {
     expect(computeKpis(db, "2026-11").bookingsThisMonth).toBe(18);

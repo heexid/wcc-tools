@@ -117,7 +117,7 @@ export function MobileBookings({
             {!rail.loading && <RailCount n={rail.insights.length} tone="danger" className="absolute -top-6 -right-6 ring-2 ring-surface-default" />}
           </button>
         </div>
-        <KpiCards mobile kpis={kpis} firstUse={firstUse} />
+        <KpiCards mobile kpis={kpis} ym={today.slice(0, 7)} today={today} firstUse={firstUse} />
         <ViewTop key={view} wasStuckRef={wasStuckRef} className={view === "table" ? "-mb-(--spacing-control)" : "-mb-(--spacing-base)"} />
         <div ref={tabs} data-sticky-tabs className="sticky top-layout-header-height z-20 -mx-layout-gutter bg-surface-default px-layout-gutter">
           <TabList label="View" className="flex">

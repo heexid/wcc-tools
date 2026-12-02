@@ -177,6 +177,14 @@ delete from auth.sessions where user_id = (select id from auth.users where email
 3. **Then deploy the app.** Deployed first, the people list would show its load error.
 4. Check as admin and as crew: the list, a person's panel, See in Booking; crew have no Edit. Edit the business information, then download an invoice PDF.
 
+## Upgrade: KPIs for the open month (databases set up before migration 020)
+
+**Not yet run on the live database.** New databases get it from `setup-production.sql`.
+
+1. Run [`supabase/migrations/20261202000020_kpis_month_outstanding.sql`](../supabase/migrations/20261202000020_kpis_month_outstanding.sql) inside `begin; … commit;`. It only replaces one read-only function (`get_kpis`), with the same name and inputs, so nothing is written and the running app keeps working.
+2. Deploy the app. Order doesn't matter: until the deploy, Outstanding balance shows only the current month's bookings; after it, the cards follow the month you page to in the calendar.
+3. Check: open Booking, page the calendar to next month, and the three KPI numbers change; Outstanding balance only counts Partially paid bookings dated in that month.
+
 **Undo:** redeploy the previous app version. The function can stay, or `drop function public.list_people(date);`.
 
 ## After launch

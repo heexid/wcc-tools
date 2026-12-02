@@ -35,17 +35,17 @@ test("KPI values from data (decision: real data)", async ({ page }) => {
   const cards = page.locator("section:has(h3)");
   await expect(cards.nth(0)).toContainText("18");
   await expect(cards.nth(0)).toContainText("−2");
-  await expect(cards.nth(1)).toContainText("Rp 48.750.000");
-  await expect(cards.nth(1)).toContainText("14 bookings");
+  await expect(cards.nth(1)).toContainText("Rp 42.500.000"); // Partially paid dated in Nov (Figma's 48.750.000 = Oct–Dec)
+  await expect(cards.nth(1)).toContainText("8 bookings");
   await expect(cards.nth(2)).toContainText("Rp 61.200.000");
   await expect(cards.nth(2)).toContainText("12,4%");
 });
 
 test("ⓘ tooltip uses the Figma Tooltips popover (62:115173) and the INTERACTIONS 1.23 copy", async ({ page }) => {
   await page.goto("/bookings");
-  await page.getByRole("button", { name: "About Outstanding balance" }).focus();
+  await page.getByRole("button", { name: "About Outstanding balance on November" }).focus();
   const tip = page.getByRole("tooltip");
-  await expect(tip).toHaveText("Remaining across Partially paid bookings");
+  await expect(tip).toHaveText("Remaining on Partially paid bookings dated in November 2026");
   await expect(tip).toBeInViewport();
   const s = await tip.evaluate((e) => {
     const probe = (v: string) => {

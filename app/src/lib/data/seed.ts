@@ -5,7 +5,7 @@
 // • Every booking, client, phone, package, item, crew and invoice named in Figma keeps its exact values.
 // • Bookings Figma doesn't show (Oct, and the clients of month-only chips) are invented but chosen so
 //   the dashboard numbers Figma shows are produced by the data: 14 Partially paid bookings with
-//   Rp 48.750.000 outstanding, Rp 61.200.000 collected in Nov, +12,4% vs Oct, Raka's "5 bookings in Nov".
+//   Rp 48.750.000 outstanding (Oct–Dec; Nov alone: Rp 42.500.000 · 8), Rp 61.200.000 collected in Nov, +12,4% vs Oct, Raka's "5 bookings in Nov".
 // • Known Figma inconsistency (left for F6): KPI "Bookings this month 24 / +4" vs 18 Nov bookings on the
 //   month calendar. Oct has 20 bookings so "+4" would hold if Nov had 24.
 import { addDays, type ISODate } from "@/lib/format";

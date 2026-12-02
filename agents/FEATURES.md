@@ -117,7 +117,7 @@ Route: `/bookings/[id]/edit`. Opened from the **Edit booking** button in the det
   - The booking is read-only: no edits, no new invoices. Existing invoices and PDFs still work.
   - "Remaining" becomes "Not collected".
   - The calendar and Upcoming rail hide canceled bookings unless the Status filter includes **Canceled**.
-  - Canceled bookings are excluded from Outstanding balance and Bookings this month, but money already collected still counts.
+  - Canceled bookings are excluded from Bookings and Outstanding balance, but money already collected still counts.
 - Canceling is final. Refunds are handled outside the app.
 
 ## 9. Calendar dashboard
@@ -155,7 +155,7 @@ Route: `/bookings`, Table tab.
 
 ## 12. KPIs, Upcoming rail and Needs attention
 
-- **KPI row:** totals such as outstanding balance, bookings this month and collected this month. All figures are calculated from the data.
+- **KPI row:** Bookings, Outstanding balance and Collected for the month open in the calendar, e.g. "Bookings on November". Page the calendar to December and the cards show December; **Today** goes back. Outstanding balance only counts Partially paid bookings dated in that month. On a phone the cards show the current month. All figures are calculated from the data.
 - **Upcoming rail** (right side): the next seven days of bookings, up to four. Canceled bookings are hidden. **See all in table** opens the Table filtered to the next seven days.
 - **Needs attention** cards are rule-based:
   - **Balance due today:** a Partially paid booking happening today.

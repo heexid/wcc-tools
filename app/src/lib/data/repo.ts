@@ -591,11 +591,12 @@ const prevMonth = (ym: string) => {
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
 };
 
-/** KPI row (Figma 01; PRD US-12 excludes Canceled from bookings + outstanding, keeps their invoices in collected). */
+/** KPI row for one month (the month open in the calendar; Figma 01; PRD US-12 excludes Canceled from bookings +
+ *  outstanding, keeps their invoices in collected). Outstanding: the remaining on Partially paid bookings dated in `ym`. */
 export function computeKpis(d: Db, ym = monthOf(today())) {
   const live = d.bookings.filter((b) => !b.canceledAt);
   const count = (m: string) => live.filter((b) => monthOf(b.bookingDate) === m).length;
-  const partial = live.filter((b) => b.status === "partially_paid");
+  const partial = live.filter((b) => b.status === "partially_paid" && monthOf(b.bookingDate) === ym);
   const collected = (m: string) => d.invoices.filter((i) => !i.voidedAt && monthOf(isoToLocalDate(i.issuedAt)) === m).reduce((s, i) => s + i.amount, 0);
   return {
     bookingsThisMonth: count(ym),
