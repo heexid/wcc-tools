@@ -146,21 +146,22 @@ export function RailCount({ n, tone, className }: { n: number; tone: "danger" | 
 
 const railLabel = "Upcoming and insights";
 
+/** The full rail's content: a fixed column, 352 less the rail's 1px left border (it never re-wraps while the edge moves). */
 function ExpandedRail({
   id,
   className,
   data,
   toggleRef,
-  onHide,
+  onToggle,
 }: {
   id: string;
   className?: string;
   data: RailData;
   toggleRef?: React.Ref<HTMLButtonElement>;
-  onHide: () => void;
+  onToggle: () => void;
 }) {
   return (
-    <aside id={id} aria-label={railLabel} className={cn("flex w-(--spacing-desktop-rail-width) shrink-0 flex-col gap-inset border-l border-border-default bg-surface-default px-group py-section", className)}>
+    <div className={cn("flex w-[calc(var(--spacing-desktop-rail-width)-1px)] shrink-0 flex-col gap-inset px-group py-section", className)}>
       <div className="flex items-center gap-compact">
         <Icon name="calendar" className="size-icon-md text-text-accent" />
         <h2 className="flex text-heading-section text-text-primary">
@@ -175,17 +176,18 @@ function ExpandedRail({
           aria-label="Hide rail"
           aria-expanded="true"
           aria-controls={id}
-          onClick={onHide}
+          onClick={onToggle}
           className="flex size-icon-lg shrink-0 cursor-pointer items-center justify-center rounded-6 text-text-primary outline-none transition-colors duration-(--dur-hover) ease-(--ease-hover) hover:text-text-accent focus-visible:shadow-focus-ring"
         >
           <Icon name="panel-right" className="size-icon-lg" />
         </button>
       </div>
       <RailBody {...data} />
-    </aside>
+    </div>
   );
 }
 
+/** The collapsed strip's content: one button (72 wide) — clicking anywhere on it shows the rail. */
 function CollapsedRail({
   id,
   className,
@@ -204,32 +206,33 @@ function CollapsedRail({
   const counts = data.loading ? "" : ` · ${upcomingLabel(up)} · ${attentionLabel(att)}`;
   const item = "flex flex-col items-center gap-6";
   return (
-    <aside aria-label={railLabel} className={cn("flex w-(--spacing-tablet-rail-width) shrink-0 border-l border-border-default bg-surface-default", className)}>
-      <button
-        ref={stripRef}
-        type="button"
-        aria-label={`Show rail${counts}`}
-        aria-expanded="false"
-        aria-controls={id}
-        onClick={onShow}
-        className="flex flex-1 cursor-pointer flex-col items-center gap-group px-16 py-section outline-none transition-colors duration-(--dur-hover) ease-(--ease-hover) hover:bg-surface-subtle focus-visible:shadow-focus-ring"
-      >
-        <Icon name="panel-right" className="size-icon-lg text-text-primary" />
-        <span aria-hidden className="h-px w-full bg-border-default" />
-        <Tooltip side="left" variant="popover" content={upcomingLabel(up)}>
-          <span data-rail-count="upcoming" className={item}>
-            <Icon name="calendar" className="size-icon-md text-text-primary" />
-            {data.loading ? <Skeleton className="h-16 w-20 rounded-pill" /> : <RailCount n={up} tone="neutral" />}
-          </span>
-        </Tooltip>
-        <Tooltip side="left" variant="popover" content={attentionLabel(att)}>
-          <span data-rail-count="attention" className={item}>
-            <Icon name="triangle-alert" className="size-icon-md text-text-primary" />
-            {data.loading ? <Skeleton className="h-16 w-20 rounded-pill" /> : <RailCount n={att} tone="danger" />}
-          </span>
-        </Tooltip>
-      </button>
-    </aside>
+    <button
+      ref={stripRef}
+      type="button"
+      aria-label={`Show rail${counts}`}
+      aria-expanded="false"
+      aria-controls={id}
+      onClick={onShow}
+      className={cn(
+        "flex w-[calc(var(--spacing-tablet-rail-width)-1px)] shrink-0 cursor-pointer flex-col items-center gap-group px-16 py-section outline-none transition-colors duration-(--dur-hover) ease-(--ease-hover) hover:bg-surface-subtle focus-visible:shadow-focus-ring",
+        className,
+      )}
+    >
+      <Icon name="panel-right" className="size-icon-lg text-text-primary" />
+      <span aria-hidden className="h-px w-full bg-border-default" />
+      <Tooltip side="left" variant="popover" content={upcomingLabel(up)}>
+        <span data-rail-count="upcoming" className={item}>
+          <Icon name="calendar" className="size-icon-md text-text-primary" />
+          {data.loading ? <Skeleton className="h-16 w-20 rounded-pill" /> : <RailCount n={up} tone="neutral" />}
+        </span>
+      </Tooltip>
+      <Tooltip side="left" variant="popover" content={attentionLabel(att)}>
+        <span data-rail-count="attention" className={item}>
+          <Icon name="triangle-alert" className="size-icon-md text-text-primary" />
+          {data.loading ? <Skeleton className="h-16 w-20 rounded-pill" /> : <RailCount n={att} tone="danger" />}
+        </span>
+      </Tooltip>
+    </button>
   );
 }
 
@@ -249,13 +252,15 @@ function RailOverlay({ open, onClose, data }: { open: boolean; onClose: () => vo
   return createPortal(
     <div className="fixed inset-0 z-40">
       <div aria-hidden data-state={presence["data-state"]} onClick={close} className="motion-scrim fixed inset-0 bg-surface-scrim opacity-35" />
-      <div ref={panel} role="dialog" aria-modal="true" aria-label={railLabel} {...presence} className="motion-sheet fixed top-0 right-0 bottom-0 flex overflow-y-auto overscroll-contain bg-surface-default shadow-floating">
-        <ExpandedRail id={id} data={{ ...data, onOpenBooking: go(data.onOpenBooking), onNavigate: go(data.onNavigate) }} onHide={close} className="min-h-full border-l-0" />
+      <div ref={panel} id={id} role="dialog" aria-modal="true" aria-label={railLabel} {...presence} className="motion-sheet fixed top-0 right-0 bottom-0 flex overflow-y-auto overscroll-contain bg-surface-default shadow-floating">
+        <ExpandedRail id={id} data={{ ...data, onOpenBooking: go(data.onOpenBooking), onNavigate: go(data.onNavigate) }} onToggle={close} className="min-h-full w-(--spacing-desktop-rail-width)" />
       </div>
     </div>,
     document.body,
   );
 }
+
+const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function UpcomingRail({
   className,
@@ -271,51 +276,64 @@ export function UpcomingRail({
   const id = useId();
   const belowDesktop = useIsBelowDesktop();
   const [overlay, setOverlay] = useState(false);
+  const narrow = belowDesktop || collapsed; // the width the rail is heading to
+  // Hiding: the full rail stays inside while the edge slides in (.motion-rail), then the strip swaps in.
+  const [closing, setClosing] = useState(false);
+  // The edge only animates — and swapped content only fades — after a toggle, never on load.
+  const [toggled, setToggled] = useState(false);
+  const showStrip = narrow && !closing;
+  const aside = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const strip = useRef<HTMLButtonElement>(null);
   // Focus follows the swap: ⊟ → the strip, the strip → ⊟ (only after a click / key press, never on load).
   const focusNext = useRef<"strip" | "toggle" | null>(null);
-  // The swapped-in rail fades in (.motion-swap) only after a toggle — on arrival the page cascade already plays.
-  const [toggled, setToggled] = useState(false);
-  const showStrip = belowDesktop || collapsed;
   useEffect(() => {
     const target = focusNext.current === "strip" ? strip.current : focusNext.current === "toggle" ? toggle.current : null;
+    if (!target) return;
     focusNext.current = null;
-    target?.focus({ preventScroll: true });
+    target.focus({ preventScroll: true });
   }, [showStrip]);
+  // Fallback for a transitionend that never comes (tab hidden, interrupted by a resize).
+  useEffect(() => {
+    if (!closing) return;
+    const t = setTimeout(() => setClosing(false), 400);
+    return () => clearTimeout(t);
+  }, [closing]);
 
-  if (showStrip) {
-    return (
-      <>
-        <CollapsedRail
-          key="strip"
-          id={id}
-          data={data}
-          stripRef={strip}
-          className={cn(toggled && "motion-swap", className)}
-          onShow={() => {
-            if (belowDesktop) return setOverlay(true);
-            focusNext.current = "toggle";
-            setToggled(true);
-            onCollapsedChange?.(false);
-          }}
-        />
-        <RailOverlay open={belowDesktop && overlay} onClose={() => setOverlay(false)} data={data} />
-      </>
-    );
-  }
+  const hide = () => {
+    setToggled(true);
+    focusNext.current = "strip";
+    if (!prefersReducedMotion()) setClosing(true);
+    onCollapsedChange?.(true);
+  };
+  const show = () => {
+    if (belowDesktop) return setOverlay(true);
+    setToggled(true);
+    setClosing(false);
+    focusNext.current = "toggle";
+    onCollapsedChange?.(false);
+  };
+
   return (
-    <ExpandedRail
-      key="rail"
+    <aside
+      ref={aside}
       id={id}
-      data={data}
-      toggleRef={toggle}
-      className={cn(toggled && "motion-swap", className)}
-      onHide={() => {
-        focusNext.current = "strip";
-        setToggled(true);
-        onCollapsedChange?.(true);
-      }}
-    />
+      aria-label={railLabel}
+      data-rail={narrow ? "collapsed" : "expanded"}
+      data-animate={toggled || undefined}
+      onTransitionEnd={(e) => e.target === aside.current && e.propertyName === "width" && setClosing(false)}
+      className={cn(
+        "motion-rail flex shrink-0 justify-end overflow-hidden border-l border-border-default bg-surface-default",
+        narrow ? "w-(--spacing-tablet-rail-width)" : "w-(--spacing-desktop-rail-width)",
+        className,
+      )}
+    >
+      {showStrip ? (
+        <CollapsedRail key="strip" id={id} data={data} stripRef={strip} className={cn(toggled && "motion-swap")} onShow={show} />
+      ) : (
+        <ExpandedRail key="rail" id={id} data={data} toggleRef={toggle} className={cn(toggled && !closing && "motion-swap")} onToggle={closing ? show : hide} />
+      )}
+      {belowDesktop && <RailOverlay open={overlay} onClose={() => setOverlay(false)} data={data} />}
+    </aside>
   );
 }

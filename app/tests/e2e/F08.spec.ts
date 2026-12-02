@@ -92,7 +92,7 @@ test("flow F2 → F2b: busy day shows 5 cards + “+2 more” → day popover (1
   await expect(pop.getByRole("listitem")).toHaveCount(7);
   await expect(pop.getByRole("listitem").last()).toContainText("Birthday · Kenzo");
   const box = (await pop.boundingBox())!;
-  expect([Math.round(box.x), Math.round(box.y), box.width, box.height]).toEqual([637, 1239, 360, 487]); // Figma 31
+  expect([Math.round(box.x), Math.round(box.y), box.width, box.height]).toEqual([662, 1239, 360, 487]); // Figma 31 (content 1030 since F20)
   await page.keyboard.press("Escape");
   await expect(pop).toHaveCount(0);
   await expect(more).toBeFocused();
@@ -126,10 +126,10 @@ test("day: no bookings → empty state + primary New booking on this date (1.30)
   await expect(page).toHaveURL(/\/bookings\/new\?date=2026-11-15$/);
 });
 
-test("G2: week column 142.43 (Sun 141.43 visible), day head 31, day row 73, summary 45", async ({ page }) => {
+test("G2: week column 147 (Sun 146 visible), day head 31, day row 73, summary 45", async ({ page }) => {
   await open(page, "?view=week");
   const mon = (await col(page, "Monday, 9 Nov 2026").boundingBox())!;
-  expect(mon.width).toBeCloseTo(142.43, 1);
+  expect(mon.width).toBeCloseTo(147, 1);
   const head = (await page.getByRole("button", { name: "Open day view · Monday, 9 Nov 2026" }).boundingBox())!;
   expect(head.height).toBe(31);
   await open(page, "?view=day&date=2026-11-14");

@@ -185,7 +185,7 @@ function Dashboard() {
         rail={rail}
       />
     ) : (
-    <div data-cascade className="flex flex-1 gap-group px-section">
+    <div data-cascade className="flex flex-1 gap-group pl-section">
       <main className={cn("flex min-w-0 flex-1 flex-col py-section", firstUse || view === "table" ? "gap-inset" : "gap-group")}>
         <div className={cn("flex items-center gap-compact", rise(0))}>
           <h1 tabIndex={-1} className="flex text-heading-page text-text-primary outline-none">

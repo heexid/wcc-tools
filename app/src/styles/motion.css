@@ -26,6 +26,8 @@
   --dur-indicator: 250ms; /* tab / segmented-control indicator */
   --dur-icon-swap: 300ms; /* contextual icon cross-fade (password rule × → ✓) */
   --dur-swap: 150ms; /* in-place view swap (Calendar ↔ Table, Month / Week / Day) — tens/day, so near-imperceptible */
+  --dur-rail-open: 350ms; /* Booking rail edge sliding out 72 → 352 (panel enter) */
+  --dur-rail-close: 250ms; /* … and back in 352 → 72 — exits are shorter */
   --stagger-step: 50ms; /* group entrances (rare surfaces only) */
   --stagger-tight: 40ms; /* module entrance cascade (Bookings) — frequent surface, so the whole cascade lands < 500ms */
 
@@ -482,4 +484,25 @@
   opacity: 0;
   scale: var(--icon-swap-from-scale);
   filter: blur(var(--icon-swap-from-blur));
+}
+
+/* Booking rail show / hide (F20). The aside's left edge slides between 352 and 72 — width, because the calendar /
+   table beside it must genuinely reflow (no transform can fake that); its content is a fixed 352 / 72 pinned to the
+   right edge with overflow hidden, so nothing re-wraps mid-flight and the rail reads as a drawer going into / coming
+   out of the edge. A transition (not keyframes), so a second click mid-flight retargets. Only on after a toggle
+   ([data-animate]) so the remembered state never animates on load. Drawer curve; opening 350ms, closing 250ms.
+   Reduced motion: the edge snaps, the swapped-in content still fades (.motion-swap). Declared last so it wins over
+   the arrival cascade on the same element. */
+.motion-rail[data-animate] {
+  transition-property: width;
+  transition-duration: var(--dur-rail-open);
+  transition-timing-function: var(--ease-drawer);
+}
+.motion-rail[data-animate][data-rail="collapsed"] {
+  transition-duration: var(--dur-rail-close);
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-rail[data-animate][data-rail] {
+    transition-duration: 0ms; /* as specific as the collapsed rule above, and later, so it wins both ways */
+  }
 }

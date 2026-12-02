@@ -59,10 +59,10 @@ test("flow F1 → F1b: “+1 more” popover lists every booking; row → detail
   await expect(pop.getByRole("listitem")).toHaveText([/Prewedding · Nadia & Fajar/, /Company Profile · BPR Jaya/, /Maternity · Dewi/, /Family Portrait · Wijaya/]);
   await expect(pop.getByRole("listitem").first()).toContainText("Silver Package · Nadia Safitri");
   await expect(pop.getByRole("button").first()).toBeFocused();
-  // G2: Figma 17 — 360×319 at (663, 974)
+  // G2: Figma 17 — 360×319 at (695, 974): 8 inside the calendar card's right edge (content 1030 since F20)
   await page.setViewportSize({ width: 1440, height: 1392 });
   const box = await pop.boundingBox();
-  expect([Math.round(box!.x), Math.round(box!.y), box!.width, box!.height]).toEqual([663, 974, 360, 319]);
+  expect([Math.round(box!.x), Math.round(box!.y), box!.width, box!.height]).toEqual([695, 974, 360, 319]);
   // Selection doesn't move when the popover opens.
   await expect(cell(page, "Thursday, 12 Nov 2026")).toHaveAttribute("data-state", "selected");
   await page.keyboard.press("Escape");
@@ -97,10 +97,10 @@ test("empty date: hover shows “+ New booking”, click → New booking prefill
   await expect(target).toHaveCSS("opacity", "0");
   await fri13.hover();
   await expect(target).toHaveCSS("opacity", "1");
-  // G2: Figma 17 "Hover · empty date" 130.29×88 at (609, 880)
+  // G2: Figma 17 "Hover · empty date" 134.86×88 at (627, 880)
   const b = (await target.boundingBox())!;
-  expect([Math.round(b.x), Math.round(b.y), b.height]).toEqual([609, 880, 88]);
-  expect(b.width).toBeCloseTo(130.29, 1); // 996 / 7 − 12, in 1/64 px layout units
+  expect([Math.round(b.x), Math.round(b.y), b.height]).toEqual([627, 880, 88]);
+  expect(b.width).toBeCloseTo(134.86, 1); // 1028 / 7 − 12, in 1/64 px layout units
   await target.click();
   await expect(page).toHaveURL(/\/bookings\/new\?date=2026-11-13$/);
 });
@@ -150,14 +150,14 @@ test("Canceled hidden unless the Status filter includes it (1.33)", async ({ pag
   await expect(cell(page, "Wednesday, 25 Nov 2026").getByRole("button", { name: "Prewedding · Yuni & Arif, Canceled" })).toBeVisible();
 });
 
-test("G2: day cell 142.29×128, chip 125.29×20, weekdays 36", async ({ page }) => {
+test("G2: day cell 146.86×128, chip 129.86×20, weekdays 36", async ({ page }) => {
   await open(page);
   const c = (await cell(page, "Saturday, 14 Nov 2026").boundingBox())!;
   expect(c.height).toBe(128);
-  expect(c.width).toBeCloseTo(142.29, 1); // 996 / 7 (Chrome lays out in 1/64 px)
+  expect(c.width).toBeCloseTo(146.86, 1); // 1028 / 7 (Chrome lays out in 1/64 px)
   const chip = (await cell(page, "Saturday, 14 Nov 2026").getByRole("button").first().boundingBox())!;
   expect(chip.height).toBe(20);
-  expect(chip.width).toBeCloseTo(125.29, 1);
+  expect(chip.width).toBeCloseTo(129.86, 1);
   const wd = (await grid(page).getByRole("row").first().boundingBox())!;
   expect(wd.height).toBe(36);
 });
