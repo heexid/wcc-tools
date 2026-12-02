@@ -11,7 +11,7 @@ import { cn } from "@/components/ds/cn";
 import type { SortKey } from "@/lib/booking/filters";
 import type { BookingRow } from "@/lib/data/repo";
 import { formatDate, formatIDR, formatPhone } from "@/lib/format";
-import { BOOKING_COLS, BookingTableHeader } from "./BookingTableHeader";
+import { BOOKING_COLS, BOOKING_TABLE_MIN, BookingTableHeader } from "./BookingTableHeader";
 import { useOpeningNewBooking } from "@/components/shell/LeaveGuard";
 import { useIsReadOnly } from "@/lib/role";
 import { Skeleton } from "@/components/ds/Loading";
@@ -23,7 +23,7 @@ import { prefetchBooking } from "@/lib/data/prefetch";
 // panel; no actions menu. No results (18, 1.5): Asset/invoice 56 · Body Strong title · Caption hint ·
 // secondary Reset filters + primary New booking (pad region/group, gap compact).
 
-const cell = "flex shrink-0 flex-col pr-compact";
+const cell = "flex min-w-0 flex-col pr-compact";
 
 /** 6.3: skeleton rows — same height and column widths as Row; the header above stays live (sort stays usable). */
 function SkeletonRow() {
@@ -35,7 +35,7 @@ function SkeletonRow() {
           {k < 2 && <Skeleton className="h-12 w-1/2" />}
         </span>
       ))}
-      <span className={cn("shrink-0", BOOKING_COLS.actions)} />
+      <span className={BOOKING_COLS.actions} />
     </div>
   );
 }
@@ -84,7 +84,7 @@ function Row({ b, onOpen }: { b: BookingRow; onOpen: (id: string) => void }) {
       <span role="cell" className={cn(cell, "items-start pl-control", BOOKING_COLS.status)}>
         <PaymentStatusBadge status={b.status} />
       </span>
-      <span role="cell" aria-hidden className={cn("flex shrink-0 justify-end", BOOKING_COLS.actions)}>
+      <span role="cell" aria-hidden className={cn("flex justify-end", BOOKING_COLS.actions)}>
         <Icon name="chevron-right" className="size-icon-sm text-text-secondary" />
       </span>
     </div>
@@ -125,11 +125,14 @@ export function BookingTable({
   const first = (page - 1) * size + 1;
   return (
     <section aria-label="Bookings table" className={cn("motion-swap flex flex-col overflow-hidden rounded-card border border-border-default bg-surface-default", className)}>
-      <div key={loading ? "loading" : "rows"} role="table" aria-label="Bookings" aria-rowcount={total + 1} className={cn("flex flex-col", !loading && "motion-swap")}>
-        <BookingTableHeader sort={sort} onSort={onSort} />
-        {loading
-          ? Array.from({ length: 8 }, (_, k) => <SkeletonRow key={k} />)
-          : rows.map((b) => <Row key={b.id} b={b} onOpen={onOpen} />)}
+      {/* Columns fill the width; under the Figma width the rows scroll sideways inside the card. */}
+      <div className="overflow-x-auto">
+        <div key={loading ? "loading" : "rows"} role="table" aria-label="Bookings" aria-rowcount={total + 1} className={cn("flex flex-col", BOOKING_TABLE_MIN, !loading && "motion-swap")}>
+          <BookingTableHeader sort={sort} onSort={onSort} />
+          {loading
+            ? Array.from({ length: 8 }, (_, k) => <SkeletonRow key={k} />)
+            : rows.map((b) => <Row key={b.id} b={b} onOpen={onOpen} />)}
+        </div>
       </div>
       {loading ? (
         <TableFooter summary={<Skeleton className="h-16 w-[calc(var(--spacing-64)*3)]" />} />
