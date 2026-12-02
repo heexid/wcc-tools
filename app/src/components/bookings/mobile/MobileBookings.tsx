@@ -2,7 +2,10 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { ActionBar } from "@/components/ds/BottomSheet";
+import { ActionBar, BottomSheet } from "@/components/ds/BottomSheet";
+import { Icon } from "@/components/ds/Icon";
+import { RailBody, RailCount, type RailData } from "@/components/bookings/UpcomingRail";
+import { attentionLabel, upcomingLabel } from "@/lib/booking/rail-state";
 import { Button } from "@/components/ds/Button";
 import { Skeleton } from "@/components/ds/Loading";
 import { SearchField } from "@/components/ds/SearchField";
@@ -31,6 +34,8 @@ import { MobileFiltersSheet } from "./MobileFilters";
 // Calendar: month nav (‹ Heading/Section month › · Today) · chips · "n bookings this month" · one section per day of
 // the month — Caption Strong day label (Today in text/accent) + a card of Mobile/Agenda items, or "No bookings"
 // (user decision 2026-11-22: never hide empty days). Opens scrolled to Today. Sticky Mobile/Action bar "New booking".
+// F20 (Figma MR1 / MR2, DS "Mobile/Booking rail button"): the title row ends in a 44 bordered ⊟ button (same panel-right
+// icon as the desktop rail toggle) with a red needs-attention count; it opens the rail's content in a bottom sheet.
 
 const PAGE = 25 as const;
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
@@ -49,6 +54,7 @@ export function MobileBookings({
   loading,
   onOpen,
   onNew,
+  rail,
 }: {
   today: ISODate;
   crew: Crew[];
@@ -59,6 +65,8 @@ export function MobileBookings({
   loading: boolean;
   onOpen: (id: string) => void;
   onNew: () => void;
+  /** The desktop rail's content (Upcoming + Needs attention), shown in a sheet here. */
+  rail: RailData;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -68,6 +76,11 @@ export function MobileBookings({
   const { filters, update } = useBookingFilters();
   const view = params.get("tab") === "table" ? "table" : "calendar";
   const [sheet, setSheet] = useState(false);
+  const [railOpen, setRailOpen] = useState(false);
+  const closeRailThen = <A extends unknown[]>(fn: (...a: A) => void) => (...a: A) => {
+    setRailOpen(false);
+    fn(...a);
+  };
   const tabs = useRef<HTMLDivElement>(null);
   const wasStuckRef = useRef(false);
   const setView = (v: string | null) => {
@@ -89,9 +102,21 @@ export function MobileBookings({
     // No scroll anchoring: rows replacing skeletons after a tab switch would drag the page down with them.
     <div className="flex flex-1 flex-col [overflow-anchor:none]">
       <main className={cn("flex flex-1 flex-col px-layout-gutter pt-20 pb-24", view === "table" ? "gap-control" : "gap-base")}>
-        <h1 tabIndex={-1} className="flex text-heading-page text-text-primary outline-none">
-          <Txt>Bookings</Txt>
-        </h1>
+        <div className="flex items-center justify-between gap-control">
+          <h1 tabIndex={-1} className="flex text-heading-page text-text-primary outline-none">
+            <Txt>Bookings</Txt>
+          </h1>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={`Upcoming${rail.loading ? "" : ` · ${upcomingLabel(rail.upcoming.length)}, ${attentionLabel(rail.insights.length)}`}`}
+            onClick={() => setRailOpen(true)}
+            className="relative flex size-[var(--spacing-mobile-control-height)] shrink-0 cursor-pointer items-center justify-center rounded-[calc(var(--spacing-8)+var(--spacing-2))] border border-border-default bg-surface-default text-text-primary outline-none transition-colors duration-(--dur-hover) ease-(--ease-hover) active:bg-surface-subtle focus-visible:shadow-focus-ring"
+          >
+            <Icon name="panel-right" className="size-icon-md" />
+            {!rail.loading && <RailCount n={rail.insights.length} tone="danger" className="absolute -top-6 -right-6 ring-2 ring-surface-default" />}
+          </button>
+        </div>
         <KpiCards mobile kpis={kpis} firstUse={firstUse} />
         <ViewTop key={view} wasStuckRef={wasStuckRef} className={view === "table" ? "-mb-(--spacing-control)" : "-mb-(--spacing-base)"} />
         <div ref={tabs} data-sticky-tabs className="sticky top-layout-header-height z-20 -mx-layout-gutter bg-surface-default px-layout-gutter">
@@ -127,6 +152,9 @@ export function MobileBookings({
           </Button>
         </ActionBar>
       )}
+      <BottomSheet open={railOpen} onClose={() => setRailOpen(false)} title="Upcoming · next 7 days" contentClassName="gap-inset">
+        <RailBody {...rail} onOpenBooking={closeRailThen(rail.onOpenBooking)} onNavigate={closeRailThen(rail.onNavigate)} />
+      </BottomSheet>
       <MobileFiltersSheet open={sheet} onClose={() => setSheet(false)} filters={filters} update={update} today={today} crew={crew} packages={packages} view={view} />
     </div>
   );

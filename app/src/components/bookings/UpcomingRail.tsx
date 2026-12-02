@@ -1,23 +1,38 @@
 "use client";
 
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/components/ds/cn";
 import { Button } from "@/components/ds/Button";
 import { Icon } from "@/components/ds/Icon";
 import { InsightCard } from "@/components/ds/Surfaces";
 import { PaymentStatusBadge } from "@/components/ds/Badges";
+import { Tooltip } from "@/components/ds/Tooltip";
 import { Txt } from "@/components/ds/Txt";
+import { useFocusTrap } from "@/components/ds/Dialog";
+import { useIsBelowDesktop } from "@/components/ds/useBreakpoint";
+import { usePresence } from "@/components/ds/usePresence";
+import { useScrollLock } from "@/components/ds/useScrollLock";
 import type { BookingRow } from "@/lib/data/repo";
 import type { Insight } from "@/lib/booking/insights";
+import { attentionLabel, upcomingLabel } from "@/lib/booking/rail-state";
 import { formatDowUpper, formatIDR, parseISODate } from "@/lib/format";
 import { Skeleton } from "@/components/ds/Loading";
 import { prefetchBooking } from "@/lib/data/prefetch";
 
 // Figma Bookings 01 → Rail (352, pad section/group, gap inset, left border): Upcoming heading (calendar 20
-// text/accent · Heading/Section · "Next 7 days" Caption), up to 4 Upcoming items, "See all in table",
+// text/accent · Heading/Section · "Next 7 days" Caption · ⊟ panel-right 24), up to 4 Upcoming items, "See all in table",
 // "Needs attention" (Heading/Subsection) + Insight cards. First use (36): "Nothing scheduled in the next 7 days."
 // Upcoming item: surface/subtle, 1px border, radius control, pad control, gap control; date chip 44×52
 // (TODAY / weekday Text/Timestamp + day Heading/Section); name Caption Strong · package (· n items) Caption ·
 // status row (badge + "Rp X due" Caption Strong, or "Lunas" status/positive).
+//
+// F20 · show / hide (Figma: DS "Booking rail" State = Expanded | Collapsed | Collapsed hover, "Booking rail tooltip",
+// Bookings lane J). Desktop: ⊟ collapses to a 72 strip (⊟ · divider · calendar + count · alert + count); hovering a
+// strip icon shows a one-line tooltip on its left; clicking anywhere on the strip expands it. The choice is the
+// page's (remembered on this device). Tablet (< 1280): always the strip; clicking it opens the full rail over the
+// content from the right (scrim, Esc, outside click or ⊟ close). Mobile: no rail — MobileBookings has a ⊟ button
+// that opens RailBody in a bottom sheet.
 
 export const RAIL_LIMIT = 4;
 
@@ -52,34 +67,20 @@ function UpcomingItem({ b, today, onOpen }: { b: BookingRow; today: string; onOp
   );
 }
 
-export function UpcomingRail({
-  className,
-  upcoming,
-  insights,
-  today,
-  onOpenBooking,
-  onNavigate,
-  loading,
-}: {
-  loading?: boolean;
-  className?: string;
+export type RailData = {
   upcoming: BookingRow[];
   insights: Insight[];
   today: string;
+  loading?: boolean;
   onOpenBooking: (id: string) => void;
   onNavigate: (href: string) => void;
-}) {
+};
+
+/** Everything under the rail's heading — shared by the desktop rail and the mobile Upcoming sheet. */
+export function RailBody({ upcoming, insights, today, loading, onOpenBooking, onNavigate }: RailData) {
   const shown = upcoming.slice(0, RAIL_LIMIT);
   return (
-    <aside aria-label="Upcoming and insights" className={cn("flex w-layout-rail-width shrink-0 flex-col gap-inset border-l border-border-default bg-surface-default px-group py-section", className)}>
-      <div className="flex items-center gap-compact">
-        <Icon name="calendar" className="size-icon-md text-text-accent" />
-        <h2 className="flex text-heading-section text-text-primary">
-          <Txt>Upcoming</Txt>
-        </h2>
-        <span className="flex-1" />
-        <Txt className="text-caption text-text-secondary">Next 7 days</Txt>
-      </div>
+    <>
       {loading ? (
         <ul aria-busy="true" className="flex flex-col gap-compact">
           {Array.from({ length: RAIL_LIMIT }, (_, k) => (
@@ -122,6 +123,199 @@ export function UpcomingRail({
           ))}
         </>
       )}
+    </>
+  );
+}
+
+/** Count badge — Insights rail "Count": pill, pad 2/6, Text/Micro. Danger = needs attention; neutral = upcoming. */
+export function RailCount({ n, tone, className }: { n: number; tone: "danger" | "neutral"; className?: string }) {
+  if (n <= 0) return null;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex min-w-[calc(var(--spacing-16)+var(--spacing-4))] items-center justify-center rounded-pill px-6 py-2 text-micro",
+        tone === "danger" ? "bg-status-danger text-text-on-accent" : "border border-border-default bg-surface-subtle text-text-primary",
+        className,
+      )}
+    >
+      {n}
+    </span>
+  );
+}
+
+const railLabel = "Upcoming and insights";
+
+function ExpandedRail({
+  id,
+  className,
+  data,
+  toggleRef,
+  onHide,
+}: {
+  id: string;
+  className?: string;
+  data: RailData;
+  toggleRef?: React.Ref<HTMLButtonElement>;
+  onHide: () => void;
+}) {
+  return (
+    <aside id={id} aria-label={railLabel} className={cn("flex w-(--spacing-desktop-rail-width) shrink-0 flex-col gap-inset border-l border-border-default bg-surface-default px-group py-section", className)}>
+      <div className="flex items-center gap-compact">
+        <Icon name="calendar" className="size-icon-md text-text-accent" />
+        <h2 className="flex text-heading-section text-text-primary">
+          <Txt>Upcoming</Txt>
+        </h2>
+        <span className="flex-1" />
+        <Txt className="text-caption text-text-secondary">Next 7 days</Txt>
+        <button
+          ref={toggleRef}
+          type="button"
+          data-sheet-focus
+          aria-label="Hide rail"
+          aria-expanded="true"
+          aria-controls={id}
+          onClick={onHide}
+          className="flex size-icon-lg shrink-0 cursor-pointer items-center justify-center rounded-6 text-text-primary outline-none transition-colors duration-(--dur-hover) ease-(--ease-hover) hover:text-text-accent focus-visible:shadow-focus-ring"
+        >
+          <Icon name="panel-right" className="size-icon-lg" />
+        </button>
+      </div>
+      <RailBody {...data} />
     </aside>
+  );
+}
+
+function CollapsedRail({
+  id,
+  className,
+  data,
+  stripRef,
+  onShow,
+}: {
+  id: string;
+  className?: string;
+  data: RailData;
+  stripRef?: React.Ref<HTMLButtonElement>;
+  onShow: () => void;
+}) {
+  const up = data.upcoming.length;
+  const att = data.insights.length;
+  const counts = data.loading ? "" : ` · ${upcomingLabel(up)} · ${attentionLabel(att)}`;
+  const item = "flex flex-col items-center gap-6";
+  return (
+    <aside aria-label={railLabel} className={cn("flex w-(--spacing-tablet-rail-width) shrink-0 border-l border-border-default bg-surface-default", className)}>
+      <button
+        ref={stripRef}
+        type="button"
+        aria-label={`Show rail${counts}`}
+        aria-expanded="false"
+        aria-controls={id}
+        onClick={onShow}
+        className="flex flex-1 cursor-pointer flex-col items-center gap-group px-16 py-section outline-none transition-colors duration-(--dur-hover) ease-(--ease-hover) hover:bg-surface-subtle focus-visible:shadow-focus-ring"
+      >
+        <Icon name="panel-right" className="size-icon-lg text-text-primary" />
+        <span aria-hidden className="h-px w-full bg-border-default" />
+        <Tooltip side="left" variant="popover" content={upcomingLabel(up)}>
+          <span data-rail-count="upcoming" className={item}>
+            <Icon name="calendar" className="size-icon-md text-text-primary" />
+            {data.loading ? <Skeleton className="h-16 w-20 rounded-pill" /> : <RailCount n={up} tone="neutral" />}
+          </span>
+        </Tooltip>
+        <Tooltip side="left" variant="popover" content={attentionLabel(att)}>
+          <span data-rail-count="attention" className={item}>
+            <Icon name="triangle-alert" className="size-icon-md text-text-primary" />
+            {data.loading ? <Skeleton className="h-16 w-20 rounded-pill" /> : <RailCount n={att} tone="danger" />}
+          </span>
+        </Tooltip>
+      </button>
+    </aside>
+  );
+}
+
+/** Tablet: the full rail over the content, in from the right edge (.motion-sheet). */
+function RailOverlay({ open, onClose, data }: { open: boolean; onClose: () => void; data: RailData }) {
+  const { mounted, presence } = usePresence(open);
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => onClose(), [onClose]);
+  useFocusTrap(open, panel, close, "[data-sheet-focus]");
+  useScrollLock(mounted);
+  const id = useId();
+  if (!mounted || typeof document === "undefined") return null;
+  const go = <A extends unknown[]>(fn: (...a: A) => void) => (...a: A) => {
+    onClose();
+    fn(...a);
+  };
+  return createPortal(
+    <div className="fixed inset-0 z-40">
+      <div aria-hidden data-state={presence["data-state"]} onClick={close} className="motion-scrim fixed inset-0 bg-surface-scrim opacity-35" />
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={railLabel} {...presence} className="motion-sheet fixed top-0 right-0 bottom-0 flex overflow-y-auto overscroll-contain bg-surface-default shadow-floating">
+        <ExpandedRail id={id} data={{ ...data, onOpenBooking: go(data.onOpenBooking), onNavigate: go(data.onNavigate) }} onHide={close} className="min-h-full border-l-0" />
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export function UpcomingRail({
+  className,
+  collapsed = false,
+  onCollapsedChange,
+  ...data
+}: RailData & {
+  className?: string;
+  /** Desktop: the remembered show / hide choice. Ignored below 1280 (always the strip there). */
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
+}) {
+  const id = useId();
+  const belowDesktop = useIsBelowDesktop();
+  const [overlay, setOverlay] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const strip = useRef<HTMLButtonElement>(null);
+  // Focus follows the swap: ⊟ → the strip, the strip → ⊟ (only after a click / key press, never on load).
+  const focusNext = useRef<"strip" | "toggle" | null>(null);
+  // The swapped-in rail fades in (.motion-swap) only after a toggle — on arrival the page cascade already plays.
+  const [toggled, setToggled] = useState(false);
+  const showStrip = belowDesktop || collapsed;
+  useEffect(() => {
+    const target = focusNext.current === "strip" ? strip.current : focusNext.current === "toggle" ? toggle.current : null;
+    focusNext.current = null;
+    target?.focus({ preventScroll: true });
+  }, [showStrip]);
+
+  if (showStrip) {
+    return (
+      <>
+        <CollapsedRail
+          key="strip"
+          id={id}
+          data={data}
+          stripRef={strip}
+          className={cn(toggled && "motion-swap", className)}
+          onShow={() => {
+            if (belowDesktop) return setOverlay(true);
+            focusNext.current = "toggle";
+            setToggled(true);
+            onCollapsedChange?.(false);
+          }}
+        />
+        <RailOverlay open={belowDesktop && overlay} onClose={() => setOverlay(false)} data={data} />
+      </>
+    );
+  }
+  return (
+    <ExpandedRail
+      key="rail"
+      id={id}
+      data={data}
+      toggleRef={toggle}
+      className={cn(toggled && "motion-swap", className)}
+      onHide={() => {
+        focusNext.current = "strip";
+        setToggled(true);
+        onCollapsedChange?.(true);
+      }}
+    />
   );
 }

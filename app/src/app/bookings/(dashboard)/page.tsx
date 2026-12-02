@@ -32,6 +32,7 @@ import { isoToLocalDate, type ISODate } from "@/lib/format";
 import { useIsReadOnly } from "@/lib/role";
 import { useIsMobile } from "@/components/ds/useBreakpoint";
 import { MobileBookings } from "@/components/bookings/mobile/MobileBookings";
+import { useRailCollapsed } from "@/lib/booking/rail-state";
 
 // Figma Bookings 01 (calendar) + 02 / 16 / 18 / 25 / 26 (table) + 36 (first use) — PRD US-6–8, US-12,
 // INTERACTIONS 1.1–1.10, 1.16–1.23, 1.32–1.33. Workspace: content (pad section) + 352 rail, 32 px margins.
@@ -42,7 +43,7 @@ import { MobileBookings } from "@/components/bookings/mobile/MobileBookings";
 
 /** Everything the dashboard shows regardless of filters. Each read lands on its own, so a section fills in as soon
  *  as its data is in instead of waiting for the slowest read; a failed read retries by itself (useCachedQuery); a return visit opens on the cached results. The
- *  rail is desktop-only, so the mobile view skips its reads. Goes through the data layer's latency
+ *  mobile view shows the rail's content in a sheet (F20), so it reads them too. Goes through the data layer's latency
  *  (?latency=…) so the loading state (6.3) can be held on screen. */
 function useDashboardData(today: ISODate, mobile: boolean) {
   // Keys + queries shared with the server's streamed first reads (lib/data/dashboard-reads.ts).
@@ -50,8 +51,8 @@ function useDashboardData(today: ISODate, mobile: boolean) {
   const catalog = useCachedQuery(() => loadFilterCatalog(), dashboardKeys.catalog);
   const count = useCachedQuery(() => countBookings(), dashboardKeys.count);
   const kpis = useCachedQuery(() => getKpis(kpiMonth(today)), dashboardKeys.kpis(today));
-  const week = useCachedQuery(mobile ? null : () => listAllBookings(weekQuery(today)), mobile ? "" : dashboardKeys.week(today));
-  const upcoming = useCachedQuery(mobile ? null : () => getUpcoming(7), mobile ? "" : dashboardKeys.upcoming(today));
+  const week = useCachedQuery(() => listAllBookings(weekQuery(today)), dashboardKeys.week(today));
+  const upcoming = useCachedQuery(() => getUpcoming(7), dashboardKeys.upcoming(today));
   const crew = useMemo(() => new Map<string, Crew>(catalog?.crew.map((c) => [c.id, c])), [catalog]);
   const ready = !!catalog && count !== null && !!kpis && (mobile || (!!week && !!upcoming));
   return { catalog, crew, count, kpis, week, upcoming, ready };
@@ -156,6 +157,8 @@ function Dashboard() {
   // 6.3: while the data loads the frame stays — title, filters and view switch are live; KPIs, rail, table rows and
   // calendar cells show skeletons. Each section leaves its skeleton when its own reads are in.
   const railLoading = !data.week || !data.upcoming;
+  const [railCollapsed, setRailCollapsed] = useRailCollapsed(); // F20: remembered on this device
+  const rail = { upcoming, insights, today, loading: railLoading, onOpenBooking: openBooking, onNavigate: (href: string) => navigate(href) };
   // The list needs the count (first use replaces it) and the crew (avatars) as well as its own first result, so it
   // never shows rows that first use then swaps out (no empty frame between data and rows).
   const listLoading = data.count === null || !data.catalog || (view === "calendar" ? !calendarResult : !table);
@@ -179,6 +182,7 @@ function Dashboard() {
         loading={data.count === null || !data.catalog}
         onOpen={openBooking}
         onNew={() => navigate("/bookings/new")}
+        rail={rail}
       />
     ) : (
     <div data-cascade className="flex flex-1 gap-group px-section">
@@ -234,7 +238,7 @@ function Dashboard() {
           />
         )}
       </main>
-      <UpcomingRail loading={railLoading} className={rise(1)} upcoming={upcoming} insights={insights} today={today} onOpenBooking={openBooking} onNavigate={(href) => navigate(href)} />
+      <UpcomingRail className={rise(1)} collapsed={railCollapsed} onCollapsedChange={setRailCollapsed} {...rail} />
     </div>
     )}
     <SideSheet open={!!bookingId} onClose={closeBooking} label="Booking detail">

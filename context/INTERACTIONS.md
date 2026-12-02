@@ -54,6 +54,12 @@ All 96 interactions are now defined. There are no ❌ items left.
 | 1.31 | Day **New booking on this date** | → New booking with that date prefilled (`/bookings/new?date=…`) | ✅ | Same as 1.15 |
 | 1.32 | **First use** (no bookings) | KPIs 0 · "No bookings yet" + New booking · empty rail | ✅ | **36** |
 | 1.33 | Status filter **Canceled** | Canceled bookings hidden in Calendar / rail unless selected; always in Table with badge | ✅ | PRD US-12 |
+| 1.34 | Rail **⊟ Hide rail** (desktop ≥ 1280) | Rail collapses to a 72 strip (⊟ · divider · calendar + upcoming count · alert + needs-attention count, a count of 0 hides its badge); the calendar / table widens; focus moves to the strip. No width animation, the new rail fades in (150 ms) | ✅ | DS *Booking rail* · Flow J1 → J2 |
+| 1.35 | Collapsed rail **icon hover** | One-line tooltip on the icon's left: "7 upcoming bookings" / "2 need attention" (counts are the whole next 7 days, not the 4 listed). Hover never expands. Keyboard / screen readers get the same counts in the strip's name ("Show rail · …") | ✅ | DS *Booking rail tooltip* · Flow J3 |
+| 1.36 | Click **anywhere on the collapsed rail** | Expands it again; focus returns to ⊟ | ✅ | Flow J3 → J4 |
+| 1.37 | Rail choice **remembered** | Open / collapsed is kept on this device (localStorage `cir:booking-rail`), across reloads and visits — not per account (decision 2026-12-02) | ✅ | Flow J2 note |
+| 1.38 | Rail on **tablet** (768–1279) | Always the 72 strip (same hover). Clicking it opens the full 352 rail over the content from the right (scrim; Esc, outside click or ⊟ close; focus trapped, returns to the strip). Doesn't push the calendar; never changes the remembered desktop choice | ✅ | F20 plan step 7 |
+| 1.39 | Rail on **mobile** (< 768) | 44 bordered ⊟ button at the right end of the "Bookings" title row (red needs-attention count). Tap → bottom sheet "Upcoming · next 7 days" with the rail's content; an item / action closes the sheet first | ✅ | DS *Mobile/Booking rail button* · MR1 → MR2 |
 
 ## 2. New / Edit booking (03–09)
 
