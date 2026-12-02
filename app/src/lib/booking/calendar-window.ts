@@ -34,3 +34,13 @@ export function initialCalendarWindow(params: Params, today: ISODate) {
   const d = params.get("date");
   return windowOf(rangeOf(params), isISO(d) ? d : today);
 }
+
+/** The month that's open (`YYYY-MM`): the anchor's month in every range — never the grid's first cell, which can be in
+ *  the month before. A week that spans two months counts as the anchor's (selected day's) month. The KPIs follow it. */
+export const monthOfAnchor = (anchor: ISODate): string => anchor.slice(0, 7);
+
+/** The month the calendar opens on, read from the URL the way the calendar reads it. */
+export function openMonth(params: Params, today: ISODate): string {
+  const d = params.get("date");
+  return monthOfAnchor(isISO(d) ? d : today);
+}

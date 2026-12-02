@@ -73,6 +73,11 @@ export const formatDayMonth = (d: string, withDay = false) => {
 export const formatDowUpper = (d: string) => DAYS[parseISODate(d).dow].toUpperCase();
 /** "November 2026" */
 export const formatMonthYear = (y: number, m: number) => `${MONTHS_LONG[m - 1]} ${y}`;
+/** "November" (in `currentYear`) · "January 2027" (any other year) — the KPI labels' month. */
+export const formatMonthShortYear = (ym: string, currentYear: number) => {
+  const [y, m] = ym.split("-").map(Number);
+  return y === currentYear ? MONTHS_LONG[m - 1] : formatMonthYear(y, m);
+};
 /** "9 – 15 Nov 2026" (same month) · "30 Nov – 6 Dec 2026" · "28 Dec 2026 – 3 Jan 2027" */
 export function formatWeekRange(start: string, end: string): string {
   const a = parseISODate(start), b = parseISODate(end);

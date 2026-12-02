@@ -10,6 +10,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { useLeaveGuard, useOpeningNewBooking } from "@/components/shell/LeaveGuard";
 import { BookingTableHeader } from "@/components/bookings/BookingTableHeader";
 import { BookingCalendar, initialCalendarWindow } from "@/components/bookings/BookingCalendar";
+import { openMonth } from "@/lib/booking/calendar-window";
 import { ActiveFilters, BookingToolbar, type View } from "@/components/bookings/BookingFilters";
 import { BookingTable } from "@/components/bookings/BookingTable";
 import { BookingDetail } from "@/components/bookings/BookingDetail";
@@ -45,12 +46,13 @@ import { useRailCollapsed } from "@/lib/booking/rail-state";
  *  as its data is in instead of waiting for the slowest read; a failed read retries by itself (useCachedQuery); a return visit opens on the cached results. The
  *  mobile view shows the rail's content in a sheet (F20), so it reads them too. Goes through the data layer's latency
  *  (?latency=…) so the loading state (6.3) can be held on screen. */
-function useDashboardData(today: ISODate, mobile: boolean) {
+function useDashboardData(today: ISODate, kpiYm: string, mobile: boolean) {
   // Keys + queries shared with the server's streamed first reads (lib/data/dashboard-reads.ts).
   // Every crew member (incl. inactive — a past booking keeps their avatar) and every package.
   const catalog = useCachedQuery(() => loadFilterCatalog(), dashboardKeys.catalog);
   const count = useCachedQuery(() => countBookings(), dashboardKeys.count);
-  const kpis = useCachedQuery(() => getKpis(kpiMonth(today)), dashboardKeys.kpis(today));
+  // The KPIs follow the month that's open in the calendar (a month already seen opens from the cache).
+  const kpis = useCachedQuery(() => getKpis(kpiYm), dashboardKeys.kpis(kpiYm));
   const week = useCachedQuery(() => listAllBookings(weekQuery(today)), dashboardKeys.week(today));
   const upcoming = useCachedQuery(() => getUpcoming(7), dashboardKeys.upcoming(today));
   const crew = useMemo(() => new Map<string, Crew>(catalog?.crew.map((c) => [c.id, c])), [catalog]);
@@ -94,7 +96,11 @@ function Dashboard() {
   const mobile = useIsMobile();
   // Fixed for the visit, so every read (and the calendar's first window) agrees on the day.
   const [today] = useState(() => isoToLocalDate(now().toISOString()));
-  const data = useDashboardData(today, mobile);
+  // The month open in the calendar (its date= anchor); the calendar reports each change. Table view keeps the month
+  // last open in the calendar. Mobile has no month to page through, so it stays on today's month.
+  const [calendarYm, setCalendarYm] = useState(() => openMonth(params, today));
+  const kpiYm = mobile ? kpiMonth(today) : calendarYm;
+  const data = useDashboardData(today, kpiYm, mobile);
   // The arrival cascade plays once per visit, then its classes go, so view swaps and re-renders never replay it.
   // Its timer starts once every dashboard read is in, as before.
   const entering = useEntrance(data.ready);
@@ -200,7 +206,7 @@ function Dashboard() {
           )}
         </div>
 
-        <KpiCards kpis={kpis} firstUse={firstUse} rise={rise} />
+        <KpiCards kpis={kpis} ym={kpiYm} today={today} firstUse={firstUse} rise={rise} />
 
         <BookingToolbar className={rise(4)} view={view} onView={setView} filters={filters} update={update} today={today} crew={crewList} packages={packageList} />
         {!firstUse && (
@@ -219,7 +225,7 @@ function Dashboard() {
         {firstUse ? (
           <FirstUse className={rise(6)} onNew={() => navigate("/bookings/new")} />
         ) : view === "calendar" ? (
-          <BookingCalendar onVisibleRange={onVisibleRange} loading={listLoading} className={rise(6)} rows={calendarRows} crew={data.crew} today={today} onOpenBooking={openBooking} onNewBooking={(d) => navigate(`/bookings/new?date=${d}`)} />
+          <BookingCalendar onVisibleRange={onVisibleRange} onMonth={setCalendarYm} loading={listLoading} className={rise(6)} rows={calendarRows} crew={data.crew} today={today} onOpenBooking={openBooking} onNewBooking={(d) => navigate(`/bookings/new?date=${d}`)} />
         ) : (
           <BookingTable
             loading={listLoading}

@@ -10,14 +10,14 @@ import type { BookingQuery } from "./repo";
 export const dashboardKeys = {
   catalog: "bookings:catalog",
   count: "bookings:count",
-  kpis: (today: ISODate) => `bookings:kpis:${today}`,
+  kpis: (ym: string) => `bookings:kpis:${ym}`,
   week: (today: ISODate) => `bookings:week:${weekStart(today)}`,
   upcoming: (today: ISODate) => `bookings:upcoming:${today}`,
   calendar: (q: BookingQuery) => `bookings:all:${JSON.stringify(q)}`,
   table: (q: BookingQuery) => `bookings:page:${JSON.stringify(q)}`,
 };
 
-/** KPIs are for the month of `today`. */
+/** Today's month (`YYYY-MM`): the KPIs' month on a plain /bookings and on mobile. The calendar's open month otherwise (openMonth). */
 export const kpiMonth = (today: ISODate) => today.slice(0, 7);
 /** This week, Monday–Sunday (the rail's insights). */
 export const weekQuery = (today: ISODate): BookingQuery => ({ from: weekStart(today), to: addDays(weekStart(today), 6) });

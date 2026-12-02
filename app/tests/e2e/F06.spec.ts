@@ -26,12 +26,12 @@ test("Calendar / Table tabs switch the view and live in the URL (1.3)", async ({
 });
 
 test("KPI ⓘ tooltips: hover after a delay, focus at once, Esc hides (1.23)", async ({ page }) => {
-  await page.getByRole("button", { name: "About Bookings this month" }).hover();
-  await expect(page.getByRole("tooltip")).toHaveText("Bookings with a booking date this month");
+  await page.getByRole("button", { name: "About Bookings on November" }).hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Bookings with a booking date in November 2026");
   await page.mouse.move(0, 0);
   await expect(page.getByRole("tooltip")).toHaveCount(0);
-  await page.getByRole("button", { name: "About Collected this month" }).focus();
-  await expect(page.getByRole("tooltip")).toHaveText("Sum of invoices created this month");
+  await page.getByRole("button", { name: "About Collected on November" }).focus();
+  await expect(page.getByRole("tooltip")).toHaveText("Sum of invoices created in November 2026");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("tooltip")).toHaveCount(0);
 });
@@ -77,11 +77,40 @@ test("first use: zero KPIs, empty rail, New booking from the empty state (1.32)"
 test.describe("tooltip motion (full motion)", () => {
   test.use({ reducedMotion: "no-preference" });
   test("first tooltip animates; moving to the next KPI shows it instantly (warm)", async ({ page }) => {
-    await page.getByRole("button", { name: "About Bookings this month" }).hover();
+    await page.getByRole("button", { name: "About Bookings on November" }).hover();
     const first = page.getByRole("tooltip");
     await expect(first).toBeVisible();
     expect(await first.getAttribute("data-instant")).toBeNull();
-    await page.getByRole("button", { name: "About Outstanding balance" }).hover();
-    await expect(page.getByRole("tooltip").filter({ hasText: "Remaining across" })).toHaveAttribute("data-instant", "true");
+    await page.getByRole("button", { name: "About Outstanding balance on November" }).hover();
+    await expect(page.getByRole("tooltip").filter({ hasText: "Remaining on Partially paid" })).toHaveAttribute("data-instant", "true");
   });
+});
+
+// KPIs follow the month that's open in the calendar (frozen today = 10 Nov 2026).
+test("KPIs follow the calendar's open month: › to December, Today back, deep link, table keeps it", async ({ page }) => {
+  const values = () => page.getByRole("main").locator("section:has(h3) p.text-display-metric").allInnerTexts();
+  await expect(page.getByRole("main").locator("p.text-display-metric").first()).toHaveText(/\d/);
+  const nov = await values();
+  const headings = () => page.getByRole("main").locator("section:has(h3) h3").allInnerTexts();
+  expect(await headings()).toEqual(["Bookings on November", "Outstanding balance on November", "Collected on November"]);
+  await expect(page.getByRole("main").getByText("vs October").first()).toBeVisible();
+  await page.getByRole("button", { name: "Next month" }).click();
+  await expect(page).toHaveURL(/date=2026-12-10/);
+  await expect.poll(values).not.toEqual(nov);
+  expect(await headings()).toEqual(["Bookings on December", "Outstanding balance on December", "Collected on December"]);
+  await expect(page.getByRole("main").getByText("vs November").first()).toBeVisible();
+  const dec = await values();
+  await page.getByRole("region", { name: "Calendar" }).getByRole("button", { name: "Today", exact: true }).click();
+  await expect.poll(values).toEqual(nov);
+  // A link to December opens on December's KPIs.
+  await page.goto("/bookings?date=2026-12-10");
+  await expect.poll(values).toEqual(dec);
+  // Another year: the year shows.
+  await page.getByRole("button", { name: "Next month" }).click();
+  await expect.poll(headings).toEqual(["Bookings on January 2027", "Outstanding balance on January 2027", "Collected on January 2027"]);
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect.poll(values).toEqual(dec);
+  // Table view keeps the month last open in the calendar.
+  await page.getByRole("tab", { name: "Table" }).click();
+  await expect.poll(values).toEqual(dec);
 });

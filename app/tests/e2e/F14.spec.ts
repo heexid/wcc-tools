@@ -85,7 +85,7 @@ test("canceled: hidden on Calendar + rail unless the Status filter has Canceled;
   const day12 = page.getByRole("gridcell", { name: /^Thursday, 12 Nov 2026/ });
   await expect(day12.getByRole("button", { name: /Wedding · Sari & Dimas/ })).toHaveCount(0);
   await expect(page.getByRole("complementary").getByRole("button", { name: /Wedding · Sari & Dimas/ })).toHaveCount(0);
-  await expect(page.getByText("Rp 41.250.000")).toBeVisible(); // Outstanding: 48.750.000 − 7.500.000
+  await expect(page.getByText("Rp 35.000.000")).toBeVisible(); // Outstanding on November: 42.500.000 − 7.500.000
   await page.goto("/bookings?status=canceled");
   await expect(day12.getByRole("button", { name: /Wedding · Sari & Dimas, Canceled/ })).toBeVisible();
   await page.goto("/bookings?tab=table");

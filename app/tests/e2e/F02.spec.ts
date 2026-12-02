@@ -7,7 +7,7 @@ test("seed loads with Figma KPIs; writes persist across reloads; /dev/reset clea
   await page.goto("/dev/data");
   await expect(page.getByTestId("fixture")).toHaveText("seed");
   await expect(page.getByTestId("bookings")).toHaveText("40");
-  await expect(page.getByTestId("outstanding")).toHaveText("Rp 48.750.000");
+  await expect(page.getByTestId("outstanding")).toHaveText("Rp 42.500.000"); // Partially paid dated in Nov (KPIs follow the open month)
   await expect(page.getByTestId("collected")).toHaveText("Rp 61.200.000");
   await page.getByRole("button", { name: "Add test booking" }).click();
   await expect(page.getByTestId("bookings")).toHaveText("41");

@@ -309,7 +309,7 @@ Standard loop. E2E: Package A (edit + fail), B (create + validation loop), C (ar
 ### P6 — Bookings read path: dashboard, calendar, table, filters, detail
 
 **Feature**
-- KPI row (US-12 rules: Canceled excluded; month = current real month), Upcoming rail (next 7 days, Canceled hidden), insight rules (`lib/booking/insights.ts` unchanged, fed by queries).
+- KPI row (US-12 rules: Canceled excluded; month = the month open in the calendar since 2026-12-02, `get_kpis(p_ym)`; Outstanding = Partially paid dated in that month, migration 020), Upcoming rail (next 7 days, Canceled hidden), insight rules (`lib/booking/insights.ts` unchanged, fed by queries).
 - Calendar: month / week / day load **only the visible range** (+ outside-month days shown in the grid); "+N more", day popover, crew avatars → `getCrewSchedule(crewId)`. Canceled hidden unless the status filter includes it.
 - Table: server-side sort (default booking date asc) and pagination 10 / 25 / 50; row → detail; no actions menu (1.22).
 - Search with the 250 ms debounce hitting the trigram indexes (`client_name`, `booking_name`, `client_phone`, `ref`); filters Status (incl. Canceled), Crew (multi, OR), Package, Date range / presets, chips, Reset — all in the URL as today (`useBookingFilters`).

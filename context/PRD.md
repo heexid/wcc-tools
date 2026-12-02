@@ -203,7 +203,11 @@ Invoice type and booking status are separate fields. A DP invoice never makes a 
 - **Where canceled bookings show:**
   - **Table:** included, with the Canceled badge.
   - **Calendar and Upcoming rail:** hidden by default. They appear when the Status filter includes Canceled.
-  - **KPIs:** excluded from Outstanding balance and Bookings this month. Collected this month still counts their invoices, because money was received. KPIs are always computed from the data (decided 2026-11-11; Figma 01's "24 · +4" is sample content).
+  - **KPIs:** excluded from Bookings and Outstanding balance. Collected still counts their invoices, because money was received. KPIs are always computed from the data (decided 2026-11-11; Figma 01's "24 · +4" is sample content).
+- **KPI month (decided 2026-12-02):** the three KPIs are for the **month open in the calendar** (the selected day's month in Month, Week and Day view; a week across two months counts as the selected day's). Paging to December shows December, Today returns to the current month, a link with `date=` opens on that month, and the Table tab keeps the month last open in the calendar. Mobile shows the current month.
+  - Labels name the month: **Bookings on November**, **Outstanding balance on November**, **Collected on November**, compared "vs October". The year shows only for a month outside the current year ("Bookings on January 2027").
+  - **Outstanding balance** is the remaining on Partially paid bookings **dated in that month** (it was every Partially paid booking). Bookings and Collected keep their rules for that month.
+  - Narrow cards (rail open, tablet, mobile): the decorative icon gives way when that keeps the label on one line, otherwise the label wraps; values stay level across the row and long amounts scale down to fit.
   - **Status filter:** gains **Canceled**.
 
 #### US-13 Account menu, Account settings and Log out

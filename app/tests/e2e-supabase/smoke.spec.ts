@@ -35,8 +35,8 @@ test("login with a real Supabase account; wrong password is refused", async ({ p
 test("dashboard reads: KPIs from the seed, calendar chips, table paging, detail sheet", async ({ page }) => {
   await signIn(page);
   const kpis = page.getByRole("main");
-  await expect(kpis).toContainText("Rp 48.750.000"); // outstanding across 14 Partially paid (Figma 01)
-  await expect(kpis).toContainText("14 bookings");
+  await expect(kpis).toContainText("Rp 42.500.000"); // outstanding on Nov: 8 Partially paid dated in Nov
+  await expect(kpis).toContainText("8 bookings");
   await expect(kpis).toContainText("Rp 61.200.000"); // collected in Nov
   await expect(page.getByRole("grid", { name: "Month" }).getByRole("button", { name: /Wedding · Sari & Dimas/ })).toBeVisible();
   await page.getByRole("tab", { name: "Table" }).click();
@@ -97,7 +97,7 @@ test("booking write path: save Draft → DP 40 % invoice → persists → cancel
 
 test("crew: reads everything, no write controls", async ({ page }) => {
   await signIn(page, CREW);
-  await expect(page.getByRole("main")).toContainText("Rp 48.750.000");
+  await expect(page.getByRole("main")).toContainText("Rp 42.500.000");
   await expect(page.getByRole("main").getByRole("button", { name: "New booking", exact: true })).toHaveCount(0);
   await page.goto("/packages");
   await expect(page.getByRole("button", { name: "New package" })).toHaveCount(0);

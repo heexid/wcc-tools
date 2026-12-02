@@ -3,13 +3,23 @@ import { Icon, type IconName } from "./Icon";
 import { TrendBadge } from "./Badges";
 import { Tooltip } from "./Tooltip";
 import { Txt } from "./Txt";
+import { useIconRoom } from "./useIconRoom";
 import { cn, type ForceState } from "./cn";
 import type { Presence } from "./usePresence";
 
 // Figma: Cards, table & overlays → Metric card (20:1472), Modal (20:1584);
 // Pattern · Navigation → Shell/Popover (20:4550), Menu item (20:4573).
 
-/** Metric card: pad inset (20), gap group (24), Gradient/Metric Glow, 1px border, radius card, Shadow/Card. */
+/** Metric card: pad inset (20), gap group (24), Gradient/Metric Glow, 1px border, radius card, Shadow/Card.
+ *  Narrow cards (rail open, tablet, mobile swipe row): the label wraps (balanced) instead of overflowing, so a long
+ *  "Outstanding balance on November" never pushes the icons out — first the decorative icon gives way when that alone
+ *  keeps the label on one line (useIconRoom: 1440 with the rail open), else the label wraps — and the value block sits at the card's foot so the
+ *  values of a row stay level when one label wraps; under 200 of content the decorative icon goes; a text value
+ *  scales down from Display/Metric (28) just enough to fit its card (`fitValue`). Wide cards render as in Figma. */
+/** A one-line value's font size: Display/Metric (28), smaller only when the card is too narrow for it. Inter's figures and
+ *  Rp text run about 0.54 em per character at this size (measured), plus a little room for the letter-spacing. */
+export const fitValue = (text: string) => `min(var(--text-display-metric), calc(100cqi / ${(text.length * 0.54 + 0.2).toFixed(2)}))`;
+
 export function MetricCard({
   label,
   info,
@@ -17,6 +27,7 @@ export function MetricCard({
   value,
   trend,
   period,
+  trendRoom,
   className,
 }: {
   label: ReactNode;
@@ -25,30 +36,35 @@ export function MetricCard({
   value: ReactNode;
   trend?: { value: string; direction: "up" | "down"; tone: "positive" | "negative" };
   period?: ReactNode;
+  /** Another card in the row shows a trend badge: keep the caption row a badge tall so the values stay level. */
+  trendRoom?: boolean;
   className?: string;
 }) {
+  const { header, drop } = useIconRoom([label, info]);
   return (
-    <section className={cn("flex flex-col gap-group rounded-card border border-border-default [background:var(--gradient-metric-glow)] p-inset shadow-card", className)}>
-      <header className="flex w-full items-center gap-tight">
-        <h3 className="flex text-metric-label text-text-secondary whitespace-nowrap">
-          <Txt>{label}</Txt>
+    <section className={cn("@container/metric flex flex-col justify-between gap-group rounded-card border border-border-default [background:var(--gradient-metric-glow)] p-inset shadow-card", className)}>
+      <header ref={header} className="flex w-full items-center gap-tight">
+        <h3 className="flex min-w-0 text-metric-label text-text-secondary [text-wrap:balance]">
+          <span>{label}</span>
         </h3>
         {info && (
           <Tooltip content={info} variant="popover" tappable>
-            <button type="button" aria-label={`About ${typeof label === "string" ? label : "this metric"}`} className="relative flex cursor-default rounded-pill text-text-secondary max-tablet:before:absolute max-tablet:before:-inset-12 max-tablet:before:content-[''] outline-none focus-visible:shadow-focus-ring">
+            <button type="button" aria-label={`About ${typeof label === "string" ? label : "this metric"}`} className="relative flex shrink-0 cursor-default rounded-pill text-text-secondary max-tablet:before:absolute max-tablet:before:-inset-12 max-tablet:before:content-[''] outline-none focus-visible:shadow-focus-ring">
               <Icon name="info" className="size-[calc(var(--spacing-12)+var(--spacing-2))]" />
             </button>
           </Tooltip>
         )}
         <span className="flex-1" />
-        <Icon name={icon} className="size-icon-lg text-accent-primary" />
+        <Icon name={icon} className={cn("size-icon-lg shrink-0 text-accent-primary @max-[200px]/metric:hidden", drop && "hidden")} />
       </header>
       <div className="flex flex-col gap-compact">
-        <p className="flex text-display-metric text-text-primary whitespace-nowrap">
+        <p className="flex text-display-metric text-text-primary whitespace-nowrap" style={typeof value === "string" ? { fontSize: fitValue(value) } : undefined}>
           <Txt>{value}</Txt>
         </p>
         {(trend || period) && (
-          <div className="flex items-center gap-compact">
+          // When a card in the row has a trend badge (`trendRoom`), every caption row is a badge tall (micro line + 2 × 3
+          // pad), text at the top: values stay level (the value block sits at the card's foot). No badges: as in Figma.
+          <div className={cn("flex gap-compact", trend ? "items-center" : "items-start", (trend || trendRoom) && "min-h-[calc(var(--text-micro--line-height)+var(--spacing-6))]")}>
             {trend && <TrendBadge {...trend} />}
             {period && <Txt className="text-caption text-text-secondary">{period}</Txt>}
           </div>
