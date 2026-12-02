@@ -80,6 +80,14 @@ test.describe("desktop (1440)", () => {
     await expect(hide(page)).toBeVisible();
   });
 
+  test("the rail sits flush with the right edge (no workspace margin)", async ({ page }) => {
+    const r = (await rail(page).boundingBox())!;
+    expect(r.x + r.width).toBeGreaterThanOrEqual(1440 - 1); // inside the 1px workspace border
+    await hide(page).click();
+    const s2 = (await rail(page).boundingBox())!;
+    expect(s2.x + s2.width).toBeGreaterThanOrEqual(1440 - 1);
+  });
+
   test("keyboard: Enter on ⊟ collapses, Enter on the strip expands", async ({ page }) => {
     await hide(page).focus();
     await page.keyboard.press("Enter");
@@ -160,5 +168,53 @@ test.describe("mobile (390)", () => {
     await sheet.getByRole("listitem").first().getByRole("button").click();
     await expect(page).toHaveURL(/booking=/);
     await expect(sheet).toHaveCount(0);
+  });
+});
+
+test.describe("desktop motion (reduced motion off)", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("the edge slides: the full rail stays while closing, then the strip; opening reveals it again", async ({ page }) => {
+    await page.goto("/bookings");
+    await expect(rail(page).getByRole("listitem").first()).toBeVisible();
+    await page.waitForTimeout(700); // arrival cascade
+    // Sample the rail's width every frame for 500ms after the click (in the page, so load can't skew it).
+    const sample = (selector: string) =>
+      page.evaluate(async (sel) => {
+        const el = document.querySelector('aside[aria-label="Upcoming and insights"]') as HTMLElement;
+        const widths: number[] = [];
+        let fullRailWhileNarrow = false;
+        (document.querySelector(sel) as HTMLElement).click();
+        const t0 = performance.now();
+        await new Promise<void>((done) => {
+          const tick = () => {
+            const w = el.getBoundingClientRect().width;
+            widths.push(w);
+            if (w < 300 && w > 80 && el.querySelector('[aria-label="Hide rail"]')) fullRailWhileNarrow = true;
+            if (performance.now() - t0 < 500) requestAnimationFrame(tick);
+            else done();
+          };
+          requestAnimationFrame(tick);
+        });
+        return { widths, fullRailWhileNarrow };
+      }, selector);
+    const closing = await sample('aside[aria-label="Upcoming and insights"] [aria-label="Hide rail"]');
+    expect(closing.widths.some((w) => w > 80 && w < 340)).toBe(true); // in between: it slid
+    expect(closing.fullRailWhileNarrow).toBe(true); // the full rail rides the edge in, clipped
+    expect(closing.widths.at(-1)).toBe(72);
+    await expect(strip(page)).toBeFocused();
+    const opening = await sample('aside[aria-label="Upcoming and insights"] button[aria-label^="Show rail"]');
+    expect(opening.widths.some((w) => w > 80 && w < 340)).toBe(true);
+    expect(opening.widths.at(-1)).toBe(352);
+    await expect(hide(page)).toBeFocused();
+  });
+
+  test("no animation on load: a remembered collapsed rail starts at 72", async ({ page }) => {
+    await page.goto("/bookings");
+    await hide(page).click();
+    await expect(strip(page)).toBeVisible();
+    await page.reload();
+    await expect(strip(page)).toBeVisible();
+    expect((await rail(page).boundingBox())!.width).toBe(72);
   });
 });
