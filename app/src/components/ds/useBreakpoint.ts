@@ -17,3 +17,16 @@ function subscribe(cb: () => void) {
 export function useIsMobile() {
   return useSyncExternalStore(subscribe, () => window.matchMedia(MOBILE).matches, () => false);
 }
+
+const BELOW_DESKTOP = "(width < 80rem)";
+
+function subscribeBelowDesktop(cb: () => void) {
+  const mq = window.matchMedia(BELOW_DESKTOP);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+
+/** Tablet or mobile (< 1280). Server / first hydration pass = desktop. */
+export function useIsBelowDesktop() {
+  return useSyncExternalStore(subscribeBelowDesktop, () => window.matchMedia(BELOW_DESKTOP).matches, () => false);
+}

@@ -29,6 +29,7 @@ export function Tooltip({
   className,
   variant = "dark",
   tappable = false,
+  side = "bottom",
 }: {
   content: ReactNode;
   children: ReactElement;
@@ -36,6 +37,8 @@ export function Tooltip({
   variant?: keyof typeof surfaces;
   /** For a trigger with no action of its own (KPI ⓘ): a touch tap toggles it, a touch anywhere else closes it. */
   tappable?: boolean;
+  /** "left": 12 left of the trigger, vertically centred; flips to the right when there's no room (collapsed rail, F20). */
+  side?: "bottom" | "left";
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -66,7 +69,7 @@ export function Tooltip({
     return () => document.removeEventListener("pointerdown", outside, true);
   }, [tappable, open]);
   const tip = useRef<HTMLSpanElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; origin: string } | null>(null);
   useLayoutEffect(() => {
     if (!mounted || !open) return;
     const place = () => {
@@ -74,9 +77,16 @@ export function Tooltip({
       const el = tip.current;
       if (!t || !el) return;
       const w = el.offsetWidth, h = el.offsetHeight, gap = 6, edge = 8;
+      if (side === "left") {
+        const sideGap = 12;
+        const right = t.left - sideGap - w < edge;
+        const top = Math.min(Math.max(edge, t.top + t.height / 2 - h / 2), window.innerHeight - edge - h);
+        setPos({ left: right ? t.right + sideGap : t.left - sideGap - w, top, origin: right ? "left" : "right" });
+        return;
+      }
       const above = t.bottom + gap + h > window.innerHeight - edge && t.top - gap - h >= edge;
       const left = Math.min(Math.max(edge, t.left + t.width / 2 - w / 2), window.innerWidth - edge - w);
-      setPos({ left, top: above ? t.top - gap - h : t.bottom + gap, above });
+      setPos({ left, top: above ? t.top - gap - h : t.bottom + gap, origin: above ? "bottom" : "top" });
     };
     place();
     window.addEventListener("scroll", place, { capture: true, passive: true });
@@ -85,7 +95,7 @@ export function Tooltip({
       window.removeEventListener("scroll", place, { capture: true });
       window.removeEventListener("resize", place);
     };
-  }, [mounted, open]);
+  }, [mounted, open, side]);
   return (
     <span
       ref={wrap}
@@ -114,7 +124,7 @@ export function Tooltip({
             {...presence}
             data-instant={instant || undefined}
             // Hidden for the one layout pass before it's measured and placed.
-            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? undefined : "hidden", ["--transform-origin" as string]: pos?.above ? "bottom" : "top" }}
+            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? undefined : "hidden", ["--transform-origin" as string]: pos?.origin ?? "top" }}
             className={cn("motion-tooltip pointer-events-none fixed z-50 block w-max max-w-[calc(var(--spacing-64)*4)]", surfaces[variant])}
           >
             {variant === "popover" ? (
