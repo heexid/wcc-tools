@@ -29,6 +29,11 @@
   --dur-rail-open: 350ms; /* Booking rail edge sliding out 72 → 352 (panel enter) */
   --dur-rail-close: 250ms; /* … and back in 352 → 72 — exits are shorter */
   --stagger-step: 50ms; /* group entrances (rare surfaces only) */
+  /* Landing page (rare, marketing) */
+  --dur-reveal: 400ms; /* scroll reveal: fade + rise once per section */
+  --dur-stage: 300ms; /* final CTA + footer staged entrance */
+  --dur-menu: 400ms; /* full-screen nav menu sliding down (closes at --dur-modal) */
+  --dur-settle: 600ms; /* tilt gliding back flat on --ease-swap */
   --stagger-tight: 40ms; /* module entrance cascade (Bookings) — frequent surface, so the whole cascade lands < 500ms */
 
   /* Movement — the ONLY place transform distances live. Components must use these
@@ -288,12 +293,14 @@
   transition-duration: var(--dur-modal);
   transition-timing-function: var(--ease-out);
 }
+/* Gaps shrink as the cascade goes (50 → 40 → 30 → 25 → 20 → 15ms): it starts deliberate and lands together, instead of
+   a metronome tick. Multiples of --stagger-step, so reduced motion (0ms) still collapses it to one fade. */
 .motion-stagger > :nth-child(2) { transition-delay: calc(var(--stagger-step) * 1); }
-.motion-stagger > :nth-child(3) { transition-delay: calc(var(--stagger-step) * 2); }
-.motion-stagger > :nth-child(4) { transition-delay: calc(var(--stagger-step) * 3); }
-.motion-stagger > :nth-child(5) { transition-delay: calc(var(--stagger-step) * 4); }
-.motion-stagger > :nth-child(6) { transition-delay: calc(var(--stagger-step) * 5); }
-.motion-stagger > :nth-child(n + 7) { transition-delay: calc(var(--stagger-step) * 6); }
+.motion-stagger > :nth-child(3) { transition-delay: calc(var(--stagger-step) * 1.8); }
+.motion-stagger > :nth-child(4) { transition-delay: calc(var(--stagger-step) * 2.4); }
+.motion-stagger > :nth-child(5) { transition-delay: calc(var(--stagger-step) * 2.9); }
+.motion-stagger > :nth-child(6) { transition-delay: calc(var(--stagger-step) * 3.3); }
+.motion-stagger > :nth-child(n + 7) { transition-delay: calc(var(--stagger-step) * 3.6); }
 @starting-style {
   .motion-enter,
   .motion-stagger > :not(.motion-collapse) {
