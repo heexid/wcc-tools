@@ -86,7 +86,14 @@
   [data-hero] {
     opacity: 0;
     transform: translateY(var(--list-from-y));
-    filter: blur(var(--cascade-from-blur));
+  }
+}
+/* Blur → sharp only with motion allowed: reduced motion is a plain fade here, like the final CTA. */
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    [data-hero] {
+      filter: blur(var(--cascade-from-blur));
+    }
   }
 }
 /* The product window is a large image surface: blurring it is expensive (Safari) and reads as a load glitch, so it
@@ -105,7 +112,7 @@
    group stagger via --reveal-i (set by the script, capped at 5 steps). */
 .lp-js [data-reveal] {
   transition-property: opacity, transform;
-  transition-duration: calc(var(--dur-modal) + var(--dur-press));
+  transition-duration: var(--dur-reveal);
   transition-timing-function: var(--ease-out);
   transition-delay: calc(var(--reveal-i, 0) * var(--stagger-step));
 }
@@ -121,7 +128,7 @@
 .lp-js [data-reveal="stage"],
 .lp-js [data-reveal-item] {
   transition-property: opacity, transform, filter;
-  transition-duration: calc(var(--dur-swap) * 2);
+  transition-duration: var(--dur-stage);
   transition-timing-function: var(--ease-out);
   transition-delay: calc((var(--reveal-base, 0) + var(--reveal-i, 0)) * var(--stagger-step) * 2);
 }
@@ -167,7 +174,8 @@
   transition: transform var(--dur-collapse) var(--ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
-  .lp-faq-panel {
+  .lp-faq-panel,
+  .lp-faq-bar {
     transition-duration: 0ms;
   }
 }
@@ -192,12 +200,12 @@
 }
 
 /* Full-screen mobile / tablet menu (Figma LP-M · Navigation menu, fullscreen) — slides down from the top edge and
-   goes back up through it: drawer curve in, the shorter modal duration out. Transform only (composite). Reduced
+   goes back up through it: drawer curve in (400ms — lighter than the app's 500ms sheet), the shorter modal duration out. Transform only (composite). Reduced
    motion: no travel, a fade. data-state comes from usePresence. */
 .lp-menu {
   --lp-menu-from-y: -100%;
   transition-property: opacity, transform;
-  transition-duration: var(--dur-sheet);
+  transition-duration: var(--dur-menu);
   transition-timing-function: var(--ease-drawer);
 }
 .lp-menu[data-state="open"] {
@@ -233,27 +241,30 @@
    otherwise lag the tilt; tilting only starts on hover, after those entrances have run. */
 @media (width >= 80rem) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .lp-js [data-tilt][data-tilt-state="track"] {
-    transition: transform var(--dur-press) var(--ease-out);
+    /* opacity kept so an entrance still mid-fade under the pointer doesn't snap */
+    transition: transform var(--dur-press) var(--ease-out), opacity var(--dur-modal) var(--ease-out);
   }
   /* Settling back flat is a physical object coming to rest, so it glides: 600ms on the spring stand-in curve
      (better-motion). --ease-out over 250ms covered ~75% in the first 50ms and read as a snap. Re-entering mid-glide
      retargets from the current angle (transitions, not keyframes). */
   .lp-js [data-tilt][data-tilt-state="settle"] {
-    transition: transform 600ms cubic-bezier(0.2, 0, 0, 1);
+    transition: transform var(--dur-settle) var(--ease-swap), opacity var(--dur-modal) var(--ease-out);
   }
 
-  /* 06 · Video cards: press scales the whole card (independent `scale`, composes with the tilt) and the play button
-     grows on hover. */
-  .lp-video-card {
-    transition: scale var(--dur-press) var(--ease-out);
-  }
-  .lp-video-card:active {
-    scale: var(--press-scale);
-  }
+  /* 06 · Video cards: the play button grows on hover (the press scale is below, outside this gate). */
   .lp-video-play {
     transition: scale var(--dur-press) var(--ease-out);
   }
   .lp-video-card:hover .lp-video-play {
     scale: 1.08;
   }
+}
+
+/* 06 · Video cards: press scales the whole card (independent `scale`, composes with the tilt). Every pointer, touch
+   included — press feedback isn't hover; reduced motion sets --press-scale to 1. */
+.lp-video-card {
+  transition: scale var(--dur-press) var(--ease-out);
+}
+.lp-video-card:active {
+  scale: var(--press-scale);
 }

@@ -141,9 +141,16 @@ export function InputField({
             }}
             disabled={disabled}
             aria-label={reveal ? "Hide password" : "Show password"}
-            className="text-text-secondary outline-none focus-visible:text-text-accent cursor-pointer disabled:cursor-not-allowed"
+            className="grid text-text-secondary outline-none focus-visible:text-text-accent cursor-pointer disabled:cursor-not-allowed"
           >
-            <Icon name={reveal ? "eye-off" : "eye"} className="size-icon-sm" />
+            {/* Eye ⇄ eye-off cross-fade on one grid cell (.motion-icon-swap, like the password rules): a click-driven
+                state change, so it shows instead of popping. */}
+            <span data-on={!reveal || undefined} className="col-start-1 row-start-1 motion-icon-swap">
+              <Icon name="eye" className="size-icon-sm" />
+            </span>
+            <span data-on={reveal || undefined} className="col-start-1 row-start-1 motion-icon-swap">
+              <Icon name="eye-off" className="size-icon-sm" />
+            </span>
           </button>
         )}
       </FieldBox>
