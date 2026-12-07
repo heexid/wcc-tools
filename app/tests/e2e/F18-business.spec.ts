@@ -64,7 +64,7 @@ test("E3 · logo: wrong type and > 1 MB are refused; a PNG is accepted, replaced
   await expect(dlg(page).getByRole("button", { name: "Upload logo", exact: true })).toBeVisible();
 });
 
-test("E4 · save → toast, card updates, and the next PDF shows the new business (Brand row incl. email)", async ({ page }) => {
+test("E4 · save → toast, card updates; an issued invoice still downloads (its business stays as issued)", async ({ page }) => {
   await page.goto("/workspace-settings");
   await card(page).getByRole("button", { name: "Edit" }).click();
   await dlg(page).getByLabel("Logo file").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: PNG });
@@ -81,7 +81,7 @@ test("E4 · save → toast, card updates, and the next PDF shows the new busines
   // survives a reload
   await page.reload();
   await expect(card(page)).toContainText("+62 22-777-0000");
-  // an OLD invoice's PDF picks up the new brand row (figures stay the snapshot's)
+  // an issued invoice still downloads; its brand row and figures stay as issued (decided 2026-12-07)
   await page.goto("/bookings?booking=BK-2026-0142");
   const [d] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), page.getByRole("dialog", { name: "Booking detail" }).getByRole("button", { name: "Download PDF (INV-2026-0187)" }).click()]);
   expect(d.suggestedFilename()).toBe("INV-2026-0187_sari-wulandari.pdf");

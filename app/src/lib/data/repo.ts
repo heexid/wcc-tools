@@ -701,13 +701,17 @@ export async function getCrewSchedule(crewId: string) {
   });
 }
 
-/** The PDF's only data source (US-10): the invoice snapshot, unchanged since issue. Op "generatePdf" so ?fail=generatePdf
- *  drives Bookings 37. The invoice itself is never touched by a PDF failure. */
+/** The PDF's only data source (US-10): the invoice snapshot as issued, ready to print. Op "generatePdf" so
+ *  ?fail=generatePdf drives Bookings 37. The invoice itself is never touched by a PDF failure.
+ *  Business block (decided 2026-12-07): the snapshot's own, so a later business change never alters an issued invoice.
+ *  A snapshot without a `logo` key was issued before the business was frozen (migration 022) → today's business. */
 export async function getInvoiceSnapshot(invoiceId: string) {
   return call("generatePdf", () => {
-    const inv = getDb().invoices.find((i) => i.id === invoiceId || i.number === invoiceId);
+    const db = getDb();
+    const inv = db.invoices.find((i) => i.id === invoiceId || i.number === invoiceId);
     if (!inv) throw new Error(`invoice ${invoiceId} not found`);
-    return clone(inv.snapshot);
+    const s = clone(inv.snapshot);
+    return "logo" in s.business ? s : { ...s, business: clone(db.settings.business) };
   });
 }
 

@@ -53,7 +53,7 @@ export function buildInvoice(
   const snapshot: InvoiceSnapshot = {
     invoiceNumber: a.number,
     issuedAt: a.issuedAt,
-    business: { ...db.settings.business },
+    business: { ...db.settings.business, logo: db.settings.business.logo ?? null }, // frozen, logo included (022)
     booking: {
       ref: b.ref,
       bookingName: b.bookingName,

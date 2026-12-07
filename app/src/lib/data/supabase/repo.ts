@@ -12,6 +12,7 @@ import { accountIdFromCookies } from "@/lib/supabase/cookie";
 import { announceAccountChange, expectAccountChange } from "../account-watch";
 import { invalidateAll, setCacheScope } from "../cache";
 import { NetworkError, PROFILE_CHANGED, type Catalog } from "../shared";
+import { sha256, stableStringify } from "../sha256";
 import type { Business, Crew, Invoice, InvoiceSnapshot, PaymentInstruction, Person, Profile } from "../types";
 import * as act from "./actions";
 import * as setup from "./setup-actions";
@@ -250,10 +251,33 @@ export const getUpcoming: typeof Mock.getUpcoming = (days = 7) => listAllBooking
 export const getCrewSchedule: typeof Mock.getCrewSchedule = (crewId) =>
   read<{ crew: Crew; monthCount: number; upcoming: BookingRow[] } | null>("getCrewSchedule", "get_crew_schedule", { p_crew_id: crewId, p_today: today() });
 
+/** The invoice as issued, ready for the browser to render (PDFs are never stored, decided 2026-12-07). Read under RLS
+ *  (staff of the invoice's workspace only) and checked against its stored hash (rule 4): a snapshot that no longer
+ *  matches throws, so dialog 37 shows instead of a tampered PDF.
+ *  Business block: the snapshot's own (frozen at issue). No `logo` key = issued before migration 022 → today's
+ *  business block. The logo goes in as a short-lived signed URL; if it can't be signed the download fails rather than
+ *  quietly printing an invoice without its logo. */
 export const getInvoiceSnapshot: typeof Mock.getInvoiceSnapshot = async (invoiceId) => {
-  const s = await read<InvoiceSnapshot | null>("generatePdf", "get_invoice_snapshot", { p_id: invoiceId });
-  if (!s) throw new Error(`invoice ${invoiceId} not found`);
-  return s;
+  const sb = supabaseBrowser();
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(invoiceId);
+  const { data, error } = await sb.from("invoices").select("snapshot, snapshot_hash").eq(isUuid ? "id" : "number", invoiceId).maybeSingle();
+  if (error) throw new NetworkError("generatePdf");
+  if (!data) throw new Error(`invoice ${invoiceId} not found`);
+  const issued = data.snapshot as unknown as InvoiceSnapshot;
+  if (sha256(stableStringify(issued)) !== data.snapshot_hash) throw new Error("snapshot_mismatch");
+
+  let business = issued.business;
+  if (!("logo" in business)) {
+    const s = await read<Settings | null>("generatePdf", "get_settings");
+    if (!s) throw new NetworkError("generatePdf");
+    business = s.business;
+  }
+  if (business.logo && !business.logo.startsWith("data:")) {
+    const l = await sb.storage.from("branding").createSignedUrl(business.logo, 120);
+    if (l.error) throw new Error("logo_unavailable");
+    business = { ...business, logo: l.data.signedUrl };
+  }
+  return { ...issued, business: { ...business, logo: business.logo ?? null } };
 };
 
 // ── Bookings: write ─────────────────────────────────────────────────────────────────────────────
@@ -271,9 +295,6 @@ export const saveBooking: typeof Mock.saveBooking = async (a) => {
 /** The invoice RPCs return { invoice, booking, invoices } in the prototype's shapes (migration 011). */
 function invoiceResult(raw: unknown) {
   const { invoice, booking, invoices } = raw as { invoice: Invoice; booking: BookingRow; invoices: Invoice[] };
-  // "Generated on confirm" (PLAN §8): render + store the PDF now, quietly. A failure here changes nothing —
-  // the first download renders it (and shows dialog 37 if that fails too). The invoice itself is already saved.
-  if (typeof window !== "undefined") void fetch(`/api/invoices/${invoice.id}/pdf`, { cache: "no-store" }).catch(() => {});
   return { ok: true as const, invoice, booking, invoices };
 }
 

@@ -23,6 +23,9 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     timezoneId: "Asia/Jakarta",
     locale: "en-US",
+    // Like playwright.config.ts: the login page's WebGL background and mascot run at ~1 fps in headless Chromium's
+    // software WebGL, which can stall clicks on the Login button. Reduced motion keeps them still.
+    reducedMotion: "reduce",
     trace: "retain-on-failure",
   },
   webServer: {
@@ -35,7 +38,7 @@ export default defineConfig({
       DATA_SOURCE: "supabase",
       NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
       NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-      SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "", // server-only (P9 PDF route)
+      SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "", // server-only
       NEXT_DIST_DIR: ".next-supabase",
     },
   },

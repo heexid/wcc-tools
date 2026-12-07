@@ -64,7 +64,7 @@ test("E4 · save with a logo → stored in Storage, card shows it, and an old in
   ]);
   expect(d.suggestedFilename()).toBe("INV-2026-0187_sari-wulandari.pdf");
   const text = pdfText(await d.path());
-  expect(text).toContain("Studio Baru"); // live business (US-10 / US-14)
+  expect(text).toContain("Studio Baru"); // issued before 022 → today's business (decided 2026-12-07)
   expect(text).toContain("hello@studio-baru.id");
   expect(text).toContain("INV-2026-0187");
   expect(text).toContain("Bank BCA"); // frozen bank details from the snapshot

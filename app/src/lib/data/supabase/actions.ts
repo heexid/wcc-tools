@@ -157,13 +157,11 @@ export async function updateBusinessAction(input: Business): Promise<Done<Busine
   const clean = cleanBusiness(input);
   try {
     const sb = await supabaseServer();
-    const [current, me] = await Promise.all([sb.rpc("get_settings"), sb.rpc("my_profile")]);
-    if (current.error) return fail(current.error);
+    const me = await sb.rpc("my_profile");
     if (me.error) return fail(me.error);
     // Storage and the settings row accept a logo only under the caller's own workspace (migration 018).
     const workspaceId = (me.data as { workspaceId?: string } | null)?.workspaceId;
     if (!workspaceId) return { ok: false, code: "forbidden" };
-    const currentPath = (current.data as { business?: { logo?: string | null } } | null)?.business?.logo ?? null;
 
     // The logo (P8): a new one arrives as the form's data URL → validated here and stored in Storage `branding/`;
     // an unchanged one arrives as the signed URL the form was showing → keep the stored path; none → cleared.
@@ -181,10 +179,7 @@ export async function updateBusinessAction(input: Business): Promise<Done<Busine
     }
     const { logo: _logo, ...fields } = clean;
     const saved = await rpc<Business>("update_business", { p: logoPath === undefined ? fields : { ...fields, logo: logoPath ?? "" } });
-    // Replaced or removed logo: delete the old object (best effort; content-named, so never the new one).
-    if (saved.ok && logoPath !== undefined && currentPath && currentPath !== logoPath && !currentPath.startsWith("data:")) {
-      await sb.storage.from("branding").remove([currentPath]).catch(() => {});
-    }
+    // A replaced or removed logo stays in Storage: invoices issued before the change still print it (022).
     return saved;
   } catch {
     return { ok: false, network: true };
