@@ -7,6 +7,10 @@
 // Server seed (DATA_SOURCE=supabase): the server can start a screen's first reads itself and stream them with the
 // page (seedCache). A read for a seeded key then waits for the server's answer instead of making its own request;
 // a key the server didn't read, a failed server read, or a seed older than SEED_TTL_MS reads as usual.
+// A seed can be a hole that never fills: on a client navigation Next first renders the route from its partial
+// prefetch (the layout's streamed promise has no data there), then from the real response, which brings a new seed.
+// So a waiting read moves to the newer seed when one arrives, stops waiting after a write, and never waits longer
+// than SEED_WAIT_MS (it then reads itself). Without this, a return to /bookings after an edit kept the old rows.
 
 type Entry = { value?: { v: unknown }; at: number; pending?: Promise<unknown> };
 
@@ -25,28 +29,46 @@ const inBrowser = () => typeof window !== "undefined";
 /** What the server streams: per key, its result ({ v }) or null when that read failed there. */
 export type Seed = Promise<Record<string, Promise<{ v: unknown } | null>> | null>;
 const SEED_TTL_MS = 30_000;
-let seed: { values: Seed; taken: Set<string>; at: number; gen: number; scope: string } | null = null;
+const SEED_WAIT_MS = 5_000;
+type SeedState = { values: Seed; taken: Set<string>; at: number; gen: number; scope: string; replaced: Promise<void>; replace: () => void };
+let seed: SeedState | null = null;
 const seen = new WeakSet<object>();
+
+/** Retire the current seed: reads still waiting on it stop waiting (they try the next seed, or read themselves). */
+function setSeed(next: SeedState | null) {
+  seed?.replace();
+  seed = next;
+}
 
 /** Register the server's streamed reads (call while rendering, before the screen's effects run). Idempotent per
  *  seed: a re-render with the same one does nothing, a new server render brings a new one. */
 export function seedCache(values: Seed | null | undefined) {
   if (!values || !inBrowser() || seen.has(values)) return;
   seen.add(values);
-  seed = { values, taken: new Set(), at: Date.now(), gen: generation, scope: scope() };
+  let replace = () => {};
+  const replaced = new Promise<void>((r) => (replace = r));
+  setSeed({ values, taken: new Set(), at: Date.now(), gen: generation, scope: scope(), replaced, replace });
 }
+
+const REPLACED = Symbol("replaced");
+const TIMED_OUT = Symbol("timed out");
 
 /** The server's answer for `key` if it streamed one (each key is used once), else `run()`. */
 async function fromSeed<T>(key: string, run: () => Promise<T>): Promise<T> {
   const s = seed;
   if (!s || s.gen !== generation || s.scope !== scope() || s.taken.has(key) || Date.now() - s.at > SEED_TTL_MS) return run();
   s.taken.add(key);
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const values = await s.values;
-    const entry = values?.[key];
-    const hit = entry ? await entry : null;
-    if (hit) return hit.v as T;
-  } catch {}
+    const answer = s.values.then((values) => values?.[key] ?? null);
+    const timeout = new Promise<typeof TIMED_OUT>((r) => (timer = setTimeout(() => r(TIMED_OUT), SEED_WAIT_MS)));
+    const hit = await Promise.race([answer, s.replaced.then(() => REPLACED), timeout]);
+    if (hit === REPLACED) return fromSeed(key, run);
+    if (hit && typeof hit === "object") return hit.v as T;
+  } catch {
+  } finally {
+    clearTimeout(timer);
+  }
   return run();
 }
 
@@ -94,7 +116,7 @@ export function prefetch<T>(key: string, run: () => Promise<T>, freshMs = 30_000
 export function invalidateAll() {
   entries.clear();
   generation++;
-  seed = null;
+  setSeed(null);
 }
 
 function store(key: string, e: Entry) {
