@@ -329,6 +329,30 @@ export function createMascot(container, options = {}) {
     const reach = Math.max(window.innerWidth, window.innerHeight) * 0.38;
     return { x: Math.tanh((clientX - cx) / reach) * 1.0, y: Math.tanh(-(clientY - cy) / reach) * 1.0 };
   }
+  // password / peek: aim at the focused field (the Show password button counts as its field), wherever it sits
+  // relative to the mascot. Falls back to the preset look when nothing on the page is focused.
+  function fieldLook() {
+    const el = document.activeElement;
+    if (!(el instanceof HTMLElement)) return null;
+    const input = el instanceof HTMLInputElement ? el : el.parentElement?.querySelector("input");
+    if (!input) return null;
+    const r = input.getBoundingClientRect();
+    if (!r.width && !r.height) return null;
+    // the caret: the end of the typed text (dots while hidden), so the peek lands on what's being typed
+    const cs = getComputedStyle(input);
+    measure ??= document.createElement("canvas").getContext("2d");
+    let x = r.left + r.width / 2;
+    if (measure) {
+      measure.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const text = input.type === "password" ? "\u2022".repeat(input.value.length) : input.value;
+      x = Math.min(r.right - parseFloat(cs.paddingRight), r.left + parseFloat(cs.paddingLeft) + measure.measureText(text).width - input.scrollLeft);
+    }
+    const l = toLook(x, r.top + r.height / 2);
+    return [l.x, l.y];
+  }
+  let measure = null;
+  const mirrorEyes = (pair) => [pair[1], pair[0]];
+
   function lookAtClient(clientX, clientY) {
     manual = toLook(clientX, clientY);
   }
@@ -404,19 +428,24 @@ export function createMascot(container, options = {}) {
     // password: every few seconds one eye sneaks a quick look at the field
     // (reduced motion: no unprompted blinks or peeks, so a still frame stays still)
     if (p.sneak && !still && !override && t > nextSneak) {
-      override = { until: t + 0.85, eyes: [eye({ closed: 1 }), eye({ open: 0.42 })], look: [0.3, -0.5] };
+      override = { until: t + 0.85, eyes: [eye({ closed: 1 }), eye({ open: 0.42 })], look: [0.3, -0.5], peek: true };
       nextSneak = t + rand(3.5, 7);
     }
 
     // look target
     let look = p.look || [0, 0];
-    if (override?.look) look = override.look;
+    // a peek (the peek state or a sneak during password) looks at the field and opens the eye on that side
+    const peeking = shown === "peek" || !!override?.peek;
+    const field = peeking ? fieldLook() : null;
+    const flip = field ? field[0] < 0 : false;
+    if (field) look = field;
+    else if (override?.look) look = override.look;
     else if (p.follow === "pointer") look = pointer ? [pointer.x, pointer.y] : [0, 0];
     else if (p.follow === "manual" && manual) look = [manual.x, manual.y];
     else if (p.follow === "orbit") look = [Math.cos(t * 2.4) * 0.45, 0.3 + Math.sin(t * 2.4) * 0.22];
     lookX.t = clamp(look[0], -1, 1);
     lookY.t = clamp(look[1], -1, 1);
-    tilt.t = p.tilt || 0;
+    tilt.t = (p.tilt || 0) * (flip ? -1 : 1);
 
     // blinks
     if (p.blink && !still && t > nextBlink) {
@@ -445,7 +474,7 @@ export function createMascot(container, options = {}) {
 
     const k = 1 - Math.exp(-dt * 16);
     const kSlow = 1 - Math.exp(-dt * 6);
-    const eyeTargets = override?.eyes || p.eyes;
+    const eyeTargets = flip ? mirrorEyes(override?.eyes || p.eyes) : override?.eyes || p.eyes;
     eyes.forEach((e, i) => {
       const target = eyeTargets[i];
       for (const key of ["open", "happy", "closed", "rot"]) e.cur[key] += (target[key] - e.cur[key]) * k;
