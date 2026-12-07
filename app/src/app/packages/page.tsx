@@ -3,22 +3,21 @@
 import { cn } from "@/components/ds/cn";
 import { cascadeChildren, useEntrance } from "@/components/ds/useEntrance";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { Alert, Toast, ToastRegion, type ToastTone } from "@/components/ds/Feedback";
+import { Toast, ToastRegion, type ToastTone } from "@/components/ds/Feedback";
 import { Button } from "@/components/ds/Button";
-import { Dialog, FormModal } from "@/components/ds/Dialog";
+import { Dialog } from "@/components/ds/Dialog";
 import { ActionBar, BottomSheet } from "@/components/ds/BottomSheet";
 import { useIsMobile } from "@/components/ds/useBreakpoint";
 import { Icon } from "@/components/ds/Icon";
-import { InputField } from "@/components/ds/InputField";
 import { Pagination } from "@/components/ds/Pagination";
 import { SearchField } from "@/components/ds/SearchField";
 import { StatusPill } from "@/components/ds/Badges";
 import { Tab, TabList } from "@/components/ds/Tabs";
-import { TextArea } from "@/components/ds/TextArea";
 import { Txt } from "@/components/ds/Txt";
 import { usePresence } from "@/components/ds/usePresence";
+import { EMPTY, PackageModal, type Draft } from "@/components/packages/PackageModal";
 import { AppShell } from "@/components/shell/AppShell";
-import { archivePackage, listPackages, NetworkError, restorePackage, savePackage, type PackageErrors, type PackageRow } from "@/lib/data/repo";
+import { archivePackage, listPackages, restorePackage, type PackageRow } from "@/lib/data/repo";
 import { fetchCached, peek } from "@/lib/data/cache";
 import { formatDate, formatIDR } from "@/lib/format";
 import { useIsReadOnly } from "@/lib/role";
@@ -36,116 +35,6 @@ const COLS = {
   actions: "w-[calc(var(--spacing-64)+var(--spacing-32))]", // 96
 };
 const PAGE_SIZE = 10;
-
-type Draft = { id?: string; name: string; price: number | null; summary?: string; description: string; bookings: number };
-const EMPTY: Draft = { name: "", price: null, description: "", bookings: 0 };
-
-function errorText(e: PackageErrors, name: string) {
-  return {
-    name: e.name === "duplicate" ? `A package named “${name.trim()}” already exists. Use a different name.` : e.name === "required" ? "Enter a package name." : undefined,
-    price: e.price ? "Enter a price — whole Rupiah, 0 or more." : undefined,
-    description: e.description ? "Max 1000 characters" : undefined,
-  };
-}
-
-function PackageModal({ draft, onClose, onSaved, onArchive }: { draft: Draft | null; onClose: () => void; onSaved: (msg: string) => void; onArchive: (d: Draft) => void }) {
-  const [form, setForm] = useState<Draft>(draft ?? EMPTY);
-  const [errors, setErrors] = useState<PackageErrors>({});
-  const [failed, setFailed] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const editing = !!form.id;
-  const msg = errorText(errors, form.name);
-
-  const submit = async () => {
-    if (saving) return;
-    setSaving(true);
-    try {
-      const r = await savePackage({ id: form.id, name: form.name, price: form.price, summary: form.summary, description: form.description });
-      setFailed(false);
-      if (!r.ok) {
-        setErrors(r.errors);
-        requestAnimationFrame(() => document.querySelector<HTMLElement>("[role=dialog] [aria-invalid=true]")?.focus());
-        return;
-      }
-      onSaved(editing ? "Package saved" : "Package created");
-    } catch (e) {
-      if (!(e instanceof NetworkError)) throw e;
-      setFailed(true); // entries kept, primary becomes "Try again" (Package 06)
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <FormModal
-      open={!!draft}
-      locked={saving}
-      onClose={onClose}
-      title={editing ? "Edit package" : "New package"}
-      onSubmit={submit}
-      footerStart={
-        editing ? (
-          <Button variant="ghost" disabled={saving} onClick={() => onArchive(form)}>
-            Archive
-          </Button>
-        ) : undefined
-      }
-      footer={
-        <>
-          <Button variant="secondary" disabled={saving} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" loading={saving}>
-            {saving ? "Saving…" : failed ? "Try again" : editing ? "Save package" : "Create package"}
-          </Button>
-        </>
-      }
-    >
-      {failed && (
-        <Alert tone="danger" title="Couldn’t save the package" className="motion-notice">
-          Check your connection and try again. Your changes are still here.
-        </Alert>
-      )}
-      <InputField
-        label="Package name"
-        required
-        placeholder="e.g. Gold Package"
-        value={form.name}
-        error={msg.name}
-        onChange={(e) => (setForm((f) => ({ ...f, name: e.target.value })), errors.name && setErrors((x) => ({ ...x, name: undefined })))}
-      />
-      <InputField
-        label="Price"
-        required
-        inputMode="numeric"
-        placeholder="Rp 0"
-        value={form.price === null ? "" : formatIDR(form.price)}
-        helper="Whole Rupiah, ≥ 0. Existing bookings keep their snapshot price."
-        error={msg.price}
-        onChange={(e) => {
-          const digits = e.target.value.replace(/\D/g, "");
-          setForm((f) => ({ ...f, price: digits ? Math.min(Number(digits), Number.MAX_SAFE_INTEGER) : null }));
-          if (errors.price) setErrors((x) => ({ ...x, price: undefined }));
-        }}
-      />
-      <TextArea
-        label="Description"
-        maxLength={1000}
-        pasteOverflow="cut"
-        placeholder="What the package includes, e.g. coverage hours, crew, deliverables"
-        helper="Shown in the package picker and on the booking"
-        value={form.description}
-        error={msg.description}
-        onValueChange={(v) => setForm((f) => ({ ...f, description: v }))}
-      />
-      {editing && form.bookings > 0 && (
-        <Alert tone="info" title={`Used in ${form.bookings} bookings`}>
-          Changing the price only applies to new bookings or when a booking re-selects this package.
-        </Alert>
-      )}
-    </FormModal>
-  );
-}
 
 function ArchiveDialog({ pkg, busy, onCancel, onConfirm }: { pkg: Draft | null; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   const titleId = useId();

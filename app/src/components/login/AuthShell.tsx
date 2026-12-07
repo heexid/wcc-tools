@@ -33,6 +33,7 @@ const TITLES: Record<string, string> = {
   "/login": "Login",
   "/forgot-password": "Forgot password",
   "/reset-password": "Reset password",
+  "/invite": "Create password",
 };
 
 /** A CSS time token in ms — computed custom properties may come back as ".25s" or "250ms". */
@@ -47,6 +48,9 @@ type AuthMascot = {
   api: RefObject<MascotApi | null>;
 };
 const Ctx = createContext<AuthMascot | null>(null);
+/** Lets another shell (Organization Setup's SetupShell) host the same mascot API, so screens use useAuthMascot. */
+export const AuthMascotProvider = Ctx.Provider;
+export type { AuthMascot };
 // Where a screen's snackbar renders: beside the card, never inside it (the card's entrance transform would become the
 // toast's containing block and pin it to the card for the first frames).
 const ToastHost = createContext<HTMLElement | null>(null);
@@ -57,7 +61,7 @@ export const useAuthToastHost = () => useContext(ToastHost);
 /** The shared mascot of the auth card. Each screen drives it with its own state. */
 export function useAuthMascot(state: MascotState): RefObject<MascotApi | null> {
   const ctx = useContext(Ctx);
-  if (!ctx) throw new Error("useAuthMascot must be used inside AuthShell");
+  if (!ctx) throw new Error("useAuthMascot must be used inside AuthShell or SetupShell");
   const { setState, api } = ctx;
   useEffect(() => setState(state), [setState, state]);
   return api;

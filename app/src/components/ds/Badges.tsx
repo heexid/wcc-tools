@@ -2,6 +2,7 @@ import { Icon } from "./Icon";
 import { Tooltip } from "./Tooltip";
 import { Txt } from "./Txt";
 import { cn } from "./cn";
+import { TYPE_LABEL, type PersonType } from "@/lib/booking/people";
 
 // Figma: Booking components → Payment status badge (26:4846), Invoice type tag (26:4855);
 // Badges & avatar → Trend badge (20:1463). Status is never colour-only: dot + text (PRD §4.5).
@@ -84,6 +85,21 @@ export function StatusPill({ tone, children, className }: { tone: keyof typeof p
     <span className={cn("inline-flex h-24 shrink-0 items-center gap-micro rounded-pill px-tight py-micro whitespace-nowrap", t.bg, className)}>
       <span aria-hidden className={cn("size-6 rounded-pill", t.dot)} />
       <Txt className={cn("text-micro", t.fg)}>{children}</Txt>
+    </span>
+  );
+}
+
+// Figma: Crew › Account type tag (270:97370) — Crew list, person panel, Organization Setup's Team step.
+const TAG: Record<PersonType, string> = {
+  admin: "bg-surface-accent text-text-accent",
+  crew: "bg-surface-info text-text-primary",
+  none: "bg-surface-header text-text-secondary",
+};
+/** Account type tag (DS): pad 2/10, radius pill, Caption Strong. */
+export function AccountTypeTag({ type }: { type: PersonType }) {
+  return (
+    <span className={cn("flex shrink-0 rounded-pill px-[calc(var(--spacing-12)-var(--spacing-2))] py-2 text-caption-strong", TAG[type])}>
+      <Txt>{TYPE_LABEL[type]}</Txt>
     </span>
   );
 }

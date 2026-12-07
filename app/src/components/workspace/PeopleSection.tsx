@@ -16,6 +16,7 @@ import { BookingDetail } from "@/components/bookings/BookingDetail";
 import { SideSheet } from "@/components/ds/SideSheet";
 import { useLeaveGuard } from "@/components/shell/LeaveGuard";
 import { useDismiss } from "@/components/shell/useDismiss";
+import { AccountTypeTag } from "@/components/ds/Badges";
 import { TYPE_LABEL, TYPE_OPTIONS, countLabel, filterPeople, personLabel, sortPeople, type PersonType } from "@/lib/booking/people";
 import { listPeople } from "@/lib/data/repo";
 import type { Person } from "@/lib/data/types";
@@ -296,19 +297,7 @@ function PersonCard({ person: p, onOpen }: { person: Person; onOpen: (id: string
   );
 }
 
-const TAG: Record<PersonType, string> = {
-  admin: "bg-surface-accent text-text-accent",
-  crew: "bg-surface-info text-text-primary",
-  none: "bg-surface-header text-text-secondary",
-};
-/** Account type tag (DS): pad 2/10, radius pill, Caption Strong. */
-export function AccountTypeTag({ type }: { type: PersonType }) {
-  return (
-    <span className={cn("flex shrink-0 rounded-pill px-[calc(var(--spacing-12)-var(--spacing-2))] py-2 text-caption-strong", TAG[type])}>
-      <Txt>{TYPE_LABEL[type]}</Txt>
-    </span>
-  );
-}
+export { AccountTypeTag };
 
 export function Message({ icon, title, text, alert, children }: { icon: "search" | "wifi-off"; title: string; text: string; alert?: boolean; children?: ReactNode }) {
   return (

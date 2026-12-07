@@ -14,12 +14,13 @@ import { getDb, transaction } from "./store";
 import { invalidateAll } from "./cache";
 import type { Booking, BookingStatus, Business, Crew, Db, Invoice, Package, PaymentInstruction, Person, Profile } from "./types";
 import { CREW_LOGINS } from "./seed";
+import { cleanEmail, demoEnds, firstName, validateSetup, type SetupInput } from "@/lib/setup/rules";
 
 // ── Dev controls ───────────────────────────────────────────────────────────────────
 // Compile-time flag (next.config.ts sets it). Kept as a per-module const on purpose: Next inlines the
 // literal and the bundler drops the guarded branch; an imported flag is not folded across modules.
 const DEV_TOOLS = process.env.NEXT_PUBLIC_DEV_TOOLS === "1";
-type Op = "savePackage" | "saveBooking" | "createInvoice" | "cancelBooking" | "generatePdf" | "login" | "updateProfile" | "updateBusiness" | "changePassword" | "requestPasswordReset" | "resetPassword";
+type Op = "savePackage" | "saveBooking" | "createInvoice" | "cancelBooking" | "generatePdf" | "login" | "updateProfile" | "updateBusiness" | "changePassword" | "requestPasswordReset" | "resetPassword" | "checkEmail" | "createWorkspace" | "acceptInvite" | "saveDefaultPayment";
 const failing = new Set<Op>();
 let latencyMs = DEV_TOOLS ? Number(process.env.NEXT_PUBLIC_LATENCY ?? 0) : 0;
 /** Next call of `op` throws a NetworkError (Package 06, Bookings 23 / 37). */
@@ -170,6 +171,79 @@ export async function resetPassword(a: { next: string; confirm: string }): Promi
       localStorage.removeItem(SESSION);
     } catch {}
     return { ok: true as const };
+  });
+}
+
+// ── Organization Setup (ORGANIZATION-SETUP-PLAN) ─────────────────────────────────────
+// Mock: the browser's one workspace is replaced by the new one (bookings, invoices, packages and crew start empty) and
+// its admin is signed in. /dev/reset brings the demo data back. Taken emails: the seeded admin's. Invite links:
+// /invite?token=mock is open (rina@kirana.test, crew), anything else counts as already used.
+const TAKEN = () => [getDb().profile.email, "bs-moment@email.com"];
+
+/** Account step "Continue": is the email free for a new account? (One email = one workspace.) */
+export async function checkEmail(email: string): Promise<{ available: boolean }> {
+  return call("checkEmail", () => ({ available: !TAKEN().includes(cleanEmail(email)) }));
+}
+
+export type CreateWorkspaceCode = "email_taken" | "invite_taken" | "invalid" | "rate_limited";
+export type CreateWorkspaceResult = { ok: true; workspaceName: string; demoEnds: ISODate; firstName: string; signedIn: boolean } | { ok: false; code: CreateWorkspaceCode };
+
+/** Team step "Create workspace" / "Skip for now": the workspace, its admin (signed in here) and the invites. */
+export async function createWorkspace(input: SetupInput & { website?: string }): Promise<CreateWorkspaceResult> {
+  invalidateAll();
+  return call("createWorkspace", () => {
+    if (input.website || validateSetup(input).length) return { ok: false as const, code: "invalid" as const };
+    if (TAKEN().includes(cleanEmail(input.account.email))) return { ok: false as const, code: "email_taken" as const };
+    if (input.invites.some((i) => TAKEN().includes(cleanEmail(i.email)))) return { ok: false as const, code: "invite_taken" as const };
+    const start = today();
+    const name = input.account.name.trim();
+    const email = cleanEmail(input.account.email);
+    transaction((d) => {
+      d.profile = { id: "user_admin", displayName: name, email, role: "admin", workspace: input.business.name.trim(), workspaceId: "ws_main", workspaceStatus: "active", subscription: { months: 3, start, paidUntil: demoEnds(start) }, passwordChangedAt: start };
+      d.password = input.account.password;
+      d.settings.business = { name: input.business.name.trim(), address: input.business.address.trim(), phone: input.business.phone.trim(), email: cleanEmail(input.business.email), logo: null };
+      d.bookings = [];
+      d.invoices = [];
+      d.packages = [];
+      d.crew = [{ id: "crew_admin", name, role: "", isActive: true, userId: "user_admin" }];
+      d.counters = { booking: {}, invoice: {} };
+    });
+    try {
+      localStorage.setItem(SESSION, "1");
+      localStorage.setItem(LAST_EMAIL, email);
+      localStorage.removeItem("cir:welcomed:user_admin"); // the mock reuses the admin id: a new workspace gets its welcome
+    } catch {}
+    announceAccountChange();
+    return { ok: true as const, workspaceName: input.business.name.trim(), demoEnds: demoEnds(start), firstName: firstName(name), signedIn: true };
+  });
+}
+
+export type AcceptInviteErrors = Partial<{ name: "invalid"; next: "rules"; confirm: "mismatch" }>;
+export type AcceptInviteResult = { ok: true; email: string; workspaceName: string } | { ok: false; used: true } | { ok: false; errors: AcceptInviteErrors };
+
+/** /invite "Create password": the one-time link becomes a login; a used or unknown link → { used }. */
+export async function acceptInvite(a: { token: string; name: string; next: string; confirm: string }): Promise<AcceptInviteResult> {
+  return call("acceptInvite", () => {
+    const errors: AcceptInviteErrors = {};
+    const n = a.name.trim();
+    if (n.length < 2 || n.length > 50) errors.name = "invalid";
+    const r = newPasswordRules(a.next);
+    if (!r.length || !r.letterAndNumber) errors.next = "rules";
+    if (a.next !== a.confirm) errors.confirm = "mismatch";
+    if (a.token !== "mock") return { ok: false as const, used: true as const };
+    if (Object.keys(errors).length) return { ok: false as const, errors };
+    return { ok: true as const, email: "rina@kirana.test", workspaceName: getDb().settings.business.name };
+  });
+}
+
+/** Ready checklist "Add your bank account": the workspace's default payment instruction (admin). */
+export async function saveDefaultPayment(p: PaymentInstruction): Promise<{ ok: true; payment: PaymentInstruction } | { ok: false; errors: ReturnType<typeof validatePayment> }> {
+  return call("saveDefaultPayment", () => {
+    const errors = validatePayment(p);
+    if (Object.keys(errors).length) return { ok: false as const, errors };
+    const payment = cleanPayment(p);
+    transaction((d) => (d.settings.defaultPayment = payment));
+    return { ok: true as const, payment };
   });
 }
 
