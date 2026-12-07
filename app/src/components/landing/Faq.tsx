@@ -7,34 +7,31 @@ import { Icon } from "@/components/ds/Icon";
 // Question Heading/Section + Icon/plus (closed) / Icon/minus (open); answer Text/Body, text/secondary, 560 wide.
 // The first question is open, the rest closed. Several can be open at once.
 
+// Copy source: agents/marketings/FAQ.md ("On the landing page"). Pricing stays the last question.
 const QUESTIONS: Array<{ q: string; a: string }> = [
+  {
+    q: "Who is CIR for?",
+    a: "Anyone who wants clear invoices and a clear view of what's paid and what's still due, for personal use as a freelancer or independent, or for an organization with a whole team",
+  },
+  {
+    q: "Do I need a team to use it?",
+    a: "No, CIR works just as well for one person, and you can invite admins or crew later when someone helps you out",
+  },
+  {
+    q: "How do I get started?",
+    a: "Create your workspace in a few minutes with your account and business details, then add your bank account and first package and you're ready to book",
+  },
   {
     q: "Can I record a partial payment?",
     a: "Yes, record part of the total as a percentage or a fixed amount, and the booking shows Partially paid until the rest is in",
   },
   {
-    q: "What happens to old invoices when I edit a booking?",
-    a: "Nothing, each invoice is a snapshot of what was paid, so editing the booking later never rewrites an invoice your client already has",
+    q: "Does CIR take payments for me?",
+    a: "No, your client pays you the way they already do, by transfer or cash, and you record each payment in CIR as it comes in",
   },
   {
-    q: "If I change a package price, do existing bookings change?",
-    a: "No, each booking keeps the package name and price it was saved with, and new bookings use the new price",
-  },
-  {
-    q: "Who on my team can see the data?",
-    a: "Admins create and edit bookings and invoices, and crew see bookings, invoices and PDFs without changing anything",
-  },
-  {
-    q: "Can I send invoices to clients?",
-    a: "Download the A4 PDF and send it the way you already do, on a phone you can share it straight from the booking",
-  },
-  {
-    q: "Can I customize the invoice template?",
-    a: "Set your logo and business details once and edit payment instructions and terms per booking, while the A4 layout stays fixed",
-  },
-  {
-    q: "Is setup included?",
-    a: "Yes, every plan includes free setup by our team",
+    q: "How much does CIR cost?",
+    a: "CIR is free for your first 3 months, after that your bookings and invoices stay view only until you renew",
   },
 ];
 
