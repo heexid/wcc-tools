@@ -14,7 +14,9 @@ const check = (label: string, ok: boolean, info?: unknown) => {
 };
 const one = async (pg: PGlite, sql: string) => Object.values((await pg.query<Record<string, unknown>>(sql)).rows[0] ?? {})[0];
 
-async function template(pg: PGlite) {
+type Run = (n: number, edits: Record<string, string>) => Promise<string>;
+
+async function template(pg: PGlite): Promise<Run> {
   const src = readFileSync(TEMPLATE, "utf8");
   const blocks = new Map(src.split(/^-- ═══ /m).slice(1).map((b) => [Number(/^\d+/.exec(b)![0]), b.slice(b.indexOf("\n"))]));
   const run = async (n: number, edits: Record<string, string>) => {
@@ -26,7 +28,7 @@ async function template(pg: PGlite) {
     }
     return pg.exec(sql).then(() => "ok", (e: Error) => e.message);
   };
-  check("8 blocks", blocks.size === 8, [...blocks.keys()]);
+  check("9 blocks", blocks.size === 9, [...blocks.keys()]);
   check("block 1 refuses unedited values", /Edit the values/.test(await run(1, {})));
   const r1 = await run(1, { v_slug: "studio-x", v_name: "Studio X", v_email: "x@x.test" });
   check("block 1 creates a workspace with its settings", r1 === "ok" && (await one(pg, "select business_name from public.workspace_settings s join public.workspaces w on w.id = s.workspace_id where w.slug = 'studio-x'")) === "Studio X", r1);
@@ -55,6 +57,27 @@ async function template(pg: PGlite) {
   const r8 = await run(8, { v_slug: "studio-x", v_status: "read_only" });
   check("block 8 changes the status", r8 === "ok" && (await one(pg, "select status from public.workspaces where slug = 'studio-x'")) === "read_only", r8);
   check("block 8 refuses an unknown status", (await run(8, { v_slug: "studio-x", v_status: "paused" })) !== "ok");
+
+  return run;
+}
+
+// Block 9 last: it deletes the seeded workspace the export check reads.
+async function deleteCheck(pg: PGlite, run: Run) {
+  const TABLES = ["profiles", "crew", "packages", "bookings", "booking_items", "booking_crew", "invoices", "booking_counters", "invoice_counters", "workspace_settings", "workspace_invites"];
+  const rowsOf = async (slug: string) => { let n = 0; for (const t of TABLES) n += Number(await one(pg, `select count(*)::int from public.${t} x join public.workspaces w on w.id = x.workspace_id where w.slug = '${slug}'`)); return n; };
+  const mainBefore = await rowsOf("main");
+  check("block 9 refuses unedited values", /Edit the values/.test(await run(9, {})));
+  check("block 9 refuses without the slug typed twice", /must equal/.test(await run(9, { v_slug: "studio-x", v_confirm: "studio" })));
+  check("block 9 refused: nothing deleted", (await one(pg, "select count(*)::int from public.workspaces where slug = 'studio-x'")) === 1);
+  const mainBookings = Number(await one(pg, "select count(*)::int from public.bookings b join public.workspaces w on w.id = b.workspace_id where w.slug = 'main'"));
+  const r9 = await run(9, { v_slug: "main", v_confirm: "main" }); // the seeded workspace: bookings, invoices, crew
+  check("block 9 deletes a workspace with bookings and invoices", r9 === "ok" && mainBookings > 0 && (await one(pg, "select count(*)::int from public.workspaces where slug = 'main'")) === 0, r9);
+  check("block 9 leaves no orphan rows", (await one(pg, `select (${TABLES.map((t) => `(select count(*) from public.${t} where workspace_id not in (select id from public.workspaces))`).join(" + ")})::int`)) === 0);
+  const r9b = await run(9, { v_slug: "studio-x", v_confirm: "studio-x" });
+  check("block 9 deletes the workspace's logins", r9b === "ok" && (await one(pg, "select count(*)::int from auth.users where email in ('admin@x.test', 'crew@x.test')")) === 0, r9b);
+  check("block 9 leaves other logins", (await one(pg, "select count(*)::int from auth.users where email = 'second@x.test'")) === 1);
+  check("block 9 turns the guards back on", (await one(pg, "select count(*)::int from pg_trigger where tgname in ('invoices_append_only', 'bookings_no_delete', 'booking_items_recompute') and tgenabled = 'O'")) === 3);
+  check("block 9 had data to delete", mainBefore > 0);
 }
 
 async function exportCheck(pg: PGlite) {
@@ -77,9 +100,10 @@ async function exportCheck(pg: PGlite) {
 
 async function main() {
   const pg = await bootDb({ quiet: true });
-  if (existsSync(TEMPLATE)) await template(pg);
-  else console.log("- template skipped: supabase/templates is not in this checkout");
+  const run = existsSync(TEMPLATE) ? await template(pg) : null;
+  if (!run) console.log("- template skipped: supabase/templates is not in this checkout");
   await exportCheck(pg);
+  if (run) await deleteCheck(pg, run);
   await pg.close();
   process.exit(failed ? 1 : 0);
 }
