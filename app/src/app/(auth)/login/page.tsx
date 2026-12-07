@@ -10,7 +10,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { Button } from "@/components/ds/Button";
+import { Button, ButtonLink } from "@/components/ds/Button";
 import { Alert, Toast, ToastRegion } from "@/components/ds/Feedback";
 import { usePresence } from "@/components/ds/usePresence";
 import { InputField } from "@/components/ds/InputField";
@@ -272,8 +272,9 @@ function LoginForm() {
             Forgot password?
           </button>
         </div>
-        {/* Wrapper takes the stagger entrance, so the Button's own press transition keeps its timing. */}
-        <div className="flex w-full">
+        {/* Wrapper takes the stagger entrance, so the Buttons' own press transition keeps its timing.
+            Figma "Actions": Login + Register (Secondary → /get-started, Organization Setup), gap 8; Register is disabled while logging in. */}
+        <div className="flex w-full flex-col gap-compact">
           <Button type="submit" loading={pending} className="w-full">
             {pending
               ? "Logging in…"
@@ -281,6 +282,15 @@ function LoginForm() {
                 ? "Try again"
                 : "Login"}
           </Button>
+          {pending ? (
+            <Button type="button" variant="secondary" disabled className="w-full">
+              Register
+            </Button>
+          ) : (
+            <ButtonLink href="/get-started" variant="secondary" className="w-full">
+              Register
+            </ButtonLink>
+          )}
         </div>
       </form>
       {toast.mounted &&
