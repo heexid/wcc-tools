@@ -148,7 +148,7 @@ function PeopleList({ copy = false }: { copy?: boolean }) {
       aria-hidden={copy || undefined}
       data-marquee-copy={copy || undefined}
       className={cn(
-        "grid grid-cols-4 gap-16 max-desktop:flex max-desktop:shrink-0 max-desktop:gap-40 max-desktop:pr-40",
+        "grid grid-cols-4 gap-16 max-desktop:flex max-desktop:shrink-0 max-desktop:gap-32 max-desktop:pr-32",
         copy && "hidden max-desktop:flex",
       )}
     >
