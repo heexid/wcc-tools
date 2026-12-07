@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ButtonLink } from "@/components/ds/Button";
@@ -109,12 +110,12 @@ function Hero() {
 
 /* ── 01b · Trusted by ──────────────────────────────────────────────────────────────────────────────────────────── */
 
-// Figma: 4 placeholder organisations (layer names say "(placeholder)") until real customers are confirmed.
-const ORGS = [
-  { name: "Ayu Lestari", org: "Kirana Wedding" },
-  { name: "Bima Prakoso", org: "Lumbung Events" },
-  { name: "Citra Maharani", org: "Sekar Studio" },
-  { name: "Dimas Aditya", org: "Arunika Planner" },
+// Figma 01b in LP-D / LP-T / LP-M: photos exported from the Figma logo tiles (40 × 40, radius 4) at 3x.
+const PEOPLE = [
+  { name: "Bella", role: "bs.moment", photo: "bella" },
+  { name: "Luqman Haries", role: "Independent Product Builder", photo: "luqman" },
+  { name: "Mizam Fadlan", role: "Independent Assistant Director", photo: "mizam" },
+  { name: "Azka Faizi", role: "Independent Video Editor", photo: "azka" },
 ];
 
 function TrustedBy() {
@@ -123,18 +124,25 @@ function TrustedBy() {
       <div className="mx-auto flex max-w-(--spacing-layout-page-width) items-center gap-16 px-64 py-48 max-desktop:items-start max-desktop:px-24 max-tablet:flex-col max-tablet:gap-24 max-tablet:px-16">
         <p
           data-reveal
-          className="w-[calc(var(--spacing-64)*4-var(--spacing-16))] shrink-0 pt-8 text-body-strong text-text-secondary max-desktop:w-[calc(var(--spacing-64)*3+var(--spacing-16))] max-tablet:w-full max-tablet:pt-0 max-tablet:text-body"
+          className="w-[calc(var(--spacing-64)*4-var(--spacing-16))] shrink-0 pt-8 text-body-strong text-text-secondary max-desktop:w-[calc(var(--spacing-64)*3+var(--spacing-16))] max-tablet:w-full max-tablet:pt-0 max-tablet:text-center max-tablet:text-body"
         >
-          Trusted by wedding &amp; event organizers like you
+          Trusted by organizers or <br className="max-tablet:hidden" />
+          individual like you
         </p>
-        <ul className="grid flex-1 grid-cols-4 gap-16 max-desktop:grid-cols-2 max-desktop:gap-y-24 max-tablet:w-full">
-          {ORGS.map((o) => (
-            <li key={o.org} data-reveal className="flex min-w-0 items-center gap-12">
-              {/* DS Asset/Logo placeholder (40 × 40) */}
-              <span aria-hidden className="size-[calc(var(--spacing-32)+var(--spacing-8))] shrink-0 rounded-control border border-dashed border-border-strong bg-surface-subtle" />
+        <ul className="grid flex-1 grid-cols-4 gap-16 max-desktop:grid-cols-2 max-desktop:gap-y-24 max-tablet:w-full max-tablet:grid-cols-1 max-tablet:gap-y-16">
+          {PEOPLE.map((p) => (
+            <li key={p.name} data-reveal className="flex min-w-0 items-center gap-12">
+              <Image
+                src={`/assets/landing/trusted/${p.photo}.jpg`}
+                alt=""
+                width={120}
+                height={120}
+                sizes="40px"
+                className="size-[calc(var(--spacing-32)+var(--spacing-8))] shrink-0 rounded-small object-cover"
+              />
               <span className="flex min-w-0 flex-col">
-                <span className="text-caption-strong text-text-primary">{o.name}</span>
-                <span className="text-caption text-text-secondary">from {o.org}</span>
+                <span className="text-caption-strong text-text-primary">{p.name}</span>
+                <span className="text-caption text-text-secondary">{p.role}</span>
               </span>
             </li>
           ))}
