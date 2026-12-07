@@ -172,6 +172,49 @@
   }
 }
 
+/* Trusted by marquee — tablet and phone only (< 1280). The caption stays put; the people row drifts left at a
+   steady reading pace (linear: constant motion) with soft faded edges, and pauses under a hovering pointer.
+   The track holds the list twice, so sliding it by -50% loops without a seam. Transform only (composite).
+   Reduced motion: no drift, the single list scrolls sideways by hand instead. */
+@media (width < 80rem) {
+  .lp-marquee {
+    overflow: hidden;
+    mask-image: linear-gradient(to right, transparent, #000 var(--spacing-48), #000 calc(100% - var(--spacing-48)), transparent);
+  }
+  .lp-marquee-track {
+    display: flex;
+    width: max-content;
+  }
+}
+@media (width < 80rem) and (prefers-reduced-motion: no-preference) {
+  .lp-marquee-track {
+    animation: lp-marquee 32s linear infinite;
+  }
+}
+@media (width < 80rem) and (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .lp-marquee:hover .lp-marquee-track {
+    animation-play-state: paused;
+  }
+}
+@media (width < 80rem) and (prefers-reduced-motion: reduce) {
+  .lp-marquee {
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: none;
+  }
+  .lp-marquee-track {
+    padding-inline: var(--lp-gutter);
+  }
+  .lp-marquee [data-marquee-copy] {
+    display: none;
+  }
+}
+@keyframes lp-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
 /* 4 · Floating nav: a shadow fades in once the bar sits over content (opacity only). */
 [data-lp-nav] {
   position: relative;
