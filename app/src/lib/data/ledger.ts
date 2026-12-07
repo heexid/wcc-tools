@@ -47,13 +47,15 @@ export function buildInvoice(
   db: Db,
   b: Booking,
   a: { id: string; number: string; type: InvoiceType; amount: number; issuedAt: string; dpMethod?: DpMethod | null; dpPercentage?: number | null; createdBy: string },
+  /** Invoices issued from the app (migration 022 onward) freeze the logo too; the seed stays pre-022 like seed.sql. */
+  opts: { freezeLogo?: boolean } = {},
 ): Invoice {
   const paidBefore = invoicesOf(db, b.id).reduce((s, i) => s + i.amount, 0);
   const total = bookingTotal(b.packagePriceSnapshot, b.items);
   const snapshot: InvoiceSnapshot = {
     invoiceNumber: a.number,
     issuedAt: a.issuedAt,
-    business: { ...db.settings.business, logo: db.settings.business.logo ?? null }, // frozen, logo included (022)
+    business: opts.freezeLogo ? { ...db.settings.business, logo: db.settings.business.logo ?? null } : { ...db.settings.business },
     booking: {
       ref: b.ref,
       bookingName: b.bookingName,

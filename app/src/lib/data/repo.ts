@@ -626,7 +626,7 @@ export async function saveBookingAndCreateInvoice(booking: BookingInput | null, 
           dpMethod: a.type === "dp" ? a.dp!.method : null,
           dpPercentage: a.type === "dp" && a.dp!.method === "percentage" ? a.dp!.value : null,
           createdBy: ACTOR(),
-        });
+        }, { freezeLogo: true });
         db.invoices.push(inv);
         recompute(db, bk);
         return { bk, inv };
