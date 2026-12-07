@@ -1,11 +1,12 @@
 "use client";
 
-// Invoice PDF download (PRD US-10, INTERACTIONS 2.14 / 4.2 / 4.6 / 4.12). The PDF is generated in the browser from
-// the invoice snapshot plus the current business information. Mock source: rendered in the browser (prototype). Supabase
-// source: rendered, stored and signed by /api/invoices/[id]/pdf (P9, PLAN §8). react-pdf is
-// loaded on first use so it stays out of the page bundles.
+// Invoice PDF download (PRD US-10, INTERACTIONS 2.14 / 4.2 / 4.6 / 4.12). The PDF is rendered in the browser on every
+// download, from the invoice snapshot only, and never stored (decided 2026-12-07): the snapshot in the database is the
+// record. Every figure, the booking details and the business block are as issued, so a later business change never
+// alters an issued invoice (invoices from before migration 022 print today's business). react-pdf is loaded on first
+// use so it stays out of the page bundles.
 import { createElement } from "react";
-import { getBusiness, getInvoiceSnapshot } from "@/lib/data/repo";
+import { getInvoiceSnapshot } from "@/lib/data/repo";
 import type { InvoiceSnapshot } from "@/lib/data/types";
 
 export async function renderInvoicePdf(snapshot: InvoiceSnapshot): Promise<Blob> {
@@ -22,16 +23,6 @@ function browserMeasure() {
     ctx.font = `${style.fontWeight} ${style.fontSize}px ${family}`;
     return ctx.measureText(str).width;
   };
-}
-
-/** Supabase source (P9): the server renders, stores and signs the PDF; the browser only fetches it. */
-async function fetchFromServer(invoiceId: string): Promise<{ blob: Blob; name: string }> {
-  const res = await fetch(`/api/invoices/${encodeURIComponent(invoiceId)}/pdf`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`pdf ${res.status}`);
-  const { url, fileName } = (await res.json()) as { url: string; fileName: string };
-  const file = await fetch(url);
-  if (!file.ok) throw new Error(`pdf file ${file.status}`);
-  return { blob: await file.blob(), name: fileName };
 }
 
 function save(blob: Blob, name: string) {
@@ -53,11 +44,7 @@ export async function downloadInvoicePdf(invoiceId: string): Promise<string> {
 }
 
 async function invoicePdf(invoiceId: string): Promise<{ blob: Blob; name: string }> {
-  if (process.env.NEXT_PUBLIC_DATA_SOURCE === "supabase") return fetchFromServer(invoiceId);
-  const issued = await getInvoiceSnapshot(invoiceId); // op "generatePdf" — ?fail=generatePdf makes it fail once
-  // Brand row + From block always show the CURRENT business information (Workspace settings, PRD US-14); every money
-  // figure and the booking details stay exactly as issued.
-  const snapshot = { ...issued, business: await getBusiness() };
+  const snapshot = await getInvoiceSnapshot(invoiceId); // op "generatePdf" — ?fail=generatePdf makes it fail once
   const blob = await renderInvoicePdf(snapshot);
   const { invoiceFileName } = await import("@/components/pdf/InvoiceDocument");
   return { blob, name: invoiceFileName(snapshot) };

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { resetDb, sql } from "./db";
@@ -53,7 +54,7 @@ async function storage(page: Page, method: string, path: string, body?: Buffer) 
 }
 const bInvoice = () => sql(`select id from invoices where workspace_id = '${WS_B}'`);
 
-test("4, 5 · the same invoice number downloads each workspace's own PDF; the other's id is 404", async ({ browser }) => {
+test("4, 5 · the same invoice number downloads each workspace's own PDF; the other's invoice can't be read", async ({ browser }) => {
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
   await signIn(a, A);
@@ -67,9 +68,11 @@ test("4, 5 · the same invoice number downloads each workspace's own PDF; the ot
     expect(text).toContain(p === a ? "bs.moment" : "Studio B");
     expect(text).toContain(p === a ? "1234567890" : "9999999999");
   }
-  expect(await a.evaluate(async (id) => (await fetch(`/api/invoices/${id}/pdf`)).status, bInvoice())).toBe(404);
-  expect(sql("select count(distinct split_part(name, '/', 1)) from storage.objects where bucket_id = 'invoices'")).toBe("2");
-  expect(sql("select bool_and(name = i.pdf_path and split_part(name, '/', 1) = i.workspace_id::text) from storage.objects o join invoices i on i.pdf_path = o.name where o.bucket_id = 'invoices'")).toBe("t");
+  // A's session can't read B's invoice row (RLS), so it can't render B's PDF; nothing is stored either way.
+  const asA = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+  expect((await asA.auth.signInWithPassword(A)).error).toBeNull();
+  expect((await asA.from("invoices").select("id").eq("id", bInvoice())).data).toEqual([]);
+  expect(sql("select count(*) from storage.objects where bucket_id = 'invoices'")).toBe("0");
 });
 
 test("6, 17 · B's logo can't be read, replaced or deleted by A; business edits stay in one workspace", async ({ browser }) => {

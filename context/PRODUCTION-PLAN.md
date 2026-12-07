@@ -388,6 +388,8 @@ Standard loop; ask for the Settings access details (D3/D4) at step 1 if they are
 
 ### P9 — Invoices + PDF: create, snapshot, Storage, signed URLs
 
+> **Superseded 2026-12-07:** PDFs are rendered in the browser on every download and never stored. The route, the `invoices` bucket uploads and `pdf_path` are no longer used; the business block (logo included, migration 022) is frozen in the snapshot. The text below records the original P9 build.
+
 **Feature**
 - `createInvoice` / `saveBookingAndCreateInvoice` call `create_invoice` (P2): modal states (DP / Full, Partial / Paid), inline errors, loading (22), failure + Try again (23), card appears at top, status updates (Partially paid / Paid), toast.
 - PDF: `InvoiceDocument` rendered **on the server** (Node runtime route `/api/invoices/[id]/pdf`) from `invoice.snapshot` only; Inter font files bundled, token colours from `lib/pdf/tokens.ts`; file name `INV-YYYY-NNNN_{client-slug}.pdf` (no phone number, PRD §4.4).

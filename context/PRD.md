@@ -170,10 +170,11 @@ Invoice type and booking status are separate fields. A DP invoice never makes a 
 #### US-10 PDF invoice
 *As an admin, I want a professional PDF so that I can send it directly to the client.*
 - A4 portrait, following the existing *Invoice editor → A4 preview* style.
-- **Brand row** (top of the header): the business **logo** (or the name's initials when there is none), **business name**, **address**, and one line with **phone · email**, then the status tag at the far right. All of it comes from **Business information** (US-14) and always shows the *current* values: change them in Workspace settings and the next PDF you download has them, for old invoices too. Only the business block is live. Money, items, booking details, payment instructions and terms stay exactly as issued (snapshot). (The *From* block was removed 2026-11-21: it repeated the Brand row.)
+- **Brand row** (top of the header): the business **logo** (or the name's initials when there is none), **business name**, **address**, and one line with **phone · email**, then the status tag at the far right. All of it comes from **Business information** (US-14) **as it was when the invoice was issued** (decided 2026-12-07, replacing the 2026-11-14 "always current" rule): change it in Workspace settings and only invoices issued afterwards show the new details; an issued invoice never changes. Invoices issued before migration 022 have no logo in their snapshot and print the current business block (logo, name, address, phone, email). Money, items, booking details, payment instructions and terms stay exactly as issued (snapshot). (The *From* block was removed 2026-11-21: it repeated the Brand row.)
 - **Header layout (2026-11-21):** the meta block shows *Invoice date* and *Booking ref* only. Below the dashed line, two columns: **Bill to** (client name, phone) and **Event** (booking name — 1 line max; booking date · event start; location — 2 lines max; "Notes: …" in secondary text — 2 lines max). Longer text ends in "…", so the header never grows past a fixed height and the invoice stays on one A4 page. Invoices issued before 2026-11-21 have no event details in their snapshot and show the booking name and date only.
 - Contents: business name, logo and contact (from Business information, US-14), invoice number `INV-2026-0001`, invoice date, client name and phone, booking ref, booking name, booking date and event start, location, notes, package line, item breakdown (name, price, qty, subtotal), booking total, invoice type, **this payment**, total paid (including this invoice), remaining balance, payment instructions (bank, account no., account name from Settings), and the booking's Terms & Conditions (≤ 255 chars, copied into the invoice snapshot at issue time).
 - Generated from the **invoice snapshot only**, never from the live booking. Regenerating an old invoice always produces identical figures.
+- **Rendered in the browser on every download and never stored** (decided 2026-12-07): no PDF file goes to Supabase Storage. The snapshot (checked against its hash) is the record.
 - File name: `INV-2026-0001_{client-slug}.pdf`.
 - **Generation failure:** if a PDF can't be generated (on invoice confirm or on download), a dialog reads "Couldn't generate the invoice PDF" ("INV-… is saved — only the PDF file couldn't be created…") with **Try again** and **Cancel**. The invoice itself is never rolled back; Cancel leaves the card without a file until the next download attempt (Bookings screen 37).
 - **First use:** with no bookings at all, the dashboard shows KPIs at 0 ("No data yet"), "Nothing scheduled in the next 7 days" in the rail, and an empty state "No bookings yet" with **New booking** (36).
@@ -239,7 +240,7 @@ Invoice type and booking status are separate fields. A DP invoice never makes a 
   - **Phone number** (input, required, 8–15 digits, only `+ space - ( )` accepted — "Enter a valid phone number.").
   - Footer **Cancel** · **Save changes**. Save validates every field at once; errors show inline, the modal stays open and each error clears as the field is fixed. Cancel, Esc and × discard the draft (the next open starts from the saved values). A failed save shows the alert "Couldn't save · Check your connection and try again." at the top of the form and keeps the draft.
 - **After saving:** the modal closes, the card shows the new values and the toast "Business information updated" appears. Nothing else changes: existing invoices keep their figures.
-- **Effect on the PDF:** see US-10. The Brand row (logo/initials, name, address, phone · email) uses the current business information every time a PDF is generated.
+- **Effect on the PDF:** see US-10. The Brand row (logo/initials, name, address, phone · email) is frozen in each invoice's snapshot at issue time; a change reaches only invoices issued afterwards (2026-12-07). Replaced logo files stay in Storage because issued invoices still print them.
 
 #### US-16 Subscription (2026-11-27)
 *As any user, I want to see how long my workspace is paid for so that nothing stops without warning.*
@@ -267,7 +268,7 @@ Invoice type and booking status are separate fields. A DP invoice never makes a 
 11. A date change shows in Calendar and Table right away.
 12. **Canceled is terminal.** `cancel_booking` is allowed only from `draft` or `partially_paid`. After it, `save_booking` and `create_invoice` reject the booking, and nothing reverts it.
 13. Archived packages can't be selected for a booking (`save_booking` rejects a newly picked archived package). A booking that already has one keeps it.
-14. **Business information** is one record per workspace, validated in the UI and the service layer (name 2–60, address 1–150, valid email, phone 8–15 digits, logo PNG/JPEG ≤ 1 MB). It is *not* part of the invoice snapshot's frozen figures: the PDF's Brand row reads the current value at generation time (US-10, US-14).
+14. **Business information** is one record per workspace, validated in the UI and the service layer (name 2–60, address 1–150, valid email, phone 8–15 digits, logo PNG/JPEG ≤ 1 MB). Each invoice freezes it in its snapshot at issue time, logo path included (migration 022, 2026-12-07); invoices issued before 022 print the current value (US-10, US-14).
 
 ### 2.5 Booking status derivation
 
@@ -313,7 +314,7 @@ Next.js App Router (RSC + Server Actions)
  ├─ /reset-password      Create new password / link expired
  ├─ /workspace           Workspace & Crew (business information, people, person panel) — US-14, US-15
  ├─ /account             Account settings (name, password) — US-13
- └─ /api/invoices/[id]/pdf  → renders @react-pdf from snapshot, caches in Supabase Storage
+ └─ (no PDF route: the browser renders @react-pdf from the snapshot on every download, 2026-12-07)
         │
         ▼
 Service layer (lib/booking/*) — pure calc functions shared by client & server

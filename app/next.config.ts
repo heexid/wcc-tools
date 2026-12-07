@@ -22,11 +22,14 @@ const supabaseOrigin = env.NEXT_PUBLIC_SUPABASE_URL ? new URL(env.NEXT_PUBLIC_SU
 const hosted = env.APP_ENV === "staging" || env.APP_ENV === "production";
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${devTools ? " 'unsafe-eval'" : ""}`,
+  // 'wasm-unsafe-eval': the invoice PDF renders in the browser and react-pdf's layout engine (yoga) is WebAssembly.
+  // It allows compiling WebAssembly only, not JS eval.
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${devTools ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${supabaseOrigin}`.trim(),
   "font-src 'self' data:",
-  `connect-src 'self' ${supabaseOrigin}${devTools ? " ws: wss:" : ""}`.trim(),
+  // data: — react-pdf loads its WebAssembly layout engine by fetching a data: URL (no network request).
+  `connect-src 'self' data: ${supabaseOrigin}${devTools ? " ws: wss:" : ""}`.trim(),
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
   "base-uri 'self'",
