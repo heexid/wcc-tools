@@ -14,6 +14,7 @@ import { invalidateAll, setCacheScope } from "../cache";
 import { NetworkError, PROFILE_CHANGED, type Catalog } from "../shared";
 import type { Business, Crew, Invoice, InvoiceSnapshot, PaymentInstruction, Person, Profile } from "../types";
 import * as act from "./actions";
+import * as setup from "./setup-actions";
 import { countBookingsWith, filterCatalogWith, getKpisWith, listAllBookingsWith, listPackagesWith, rpc } from "./reads";
 
 export { NetworkError, newPasswordRules, nextInvoiceTypes, passwordRules } from "../shared";
@@ -160,6 +161,44 @@ export const resetPassword: typeof Mock.resetPassword = async (a) => {
   setProfile(null);
   announceAccountChange();
   return { ok: true as const };
+};
+
+// ── Organization Setup (ORGANIZATION-SETUP-PLAN) ─────────────────────────────────────────────────
+export const checkEmail: typeof Mock.checkEmail = async (email) => {
+  const r = await settled("checkEmail", setup.checkEmailAction(email));
+  // Rate-limited: let the person go on; Create workspace checks the email again and answers properly.
+  return { available: r.ok ? r.data.available : true };
+};
+
+export const createWorkspace: typeof Mock.createWorkspace = async (input) => {
+  expectAccountChange();
+  const r = await settled("createWorkspace", setup.createWorkspaceAction(input));
+  if (!r.ok) return { ok: false as const, code: r.code };
+  if (r.data.signedIn) {
+    try {
+      localStorage.setItem(LAST_EMAIL, input.account.email.trim().toLowerCase());
+    } catch {}
+    setProfile(null);
+    announceAccountChange();
+  }
+  return { ok: true as const, ...r.data };
+};
+
+export const acceptInvite: typeof Mock.acceptInvite = async (a) => {
+  const r = await settled("acceptInvite", setup.acceptInviteAction(a));
+  if (r.ok) return { ok: true as const, ...r.data };
+  if ("used" in r) return r;
+  if ("errors" in r) return { ok: false as const, errors: r.errors };
+  // Too many attempts from this network, or the email got an account elsewhere since the invite: the link can't be
+  // used now — Login with the "already used" note is the honest next step.
+  return { ok: false as const, used: true as const };
+};
+
+export const saveDefaultPayment: typeof Mock.saveDefaultPayment = async (p) => {
+  const r = await settled("saveDefaultPayment", setup.saveDefaultPaymentAction(p));
+  if (r.ok) return { ok: true as const, payment: r.data };
+  if ("errors" in r) return { ok: false as const, errors: r.errors };
+  throw new NetworkError("saveDefaultPayment");
 };
 
 // ── Packages ────────────────────────────────────────────────────────────────────────────────────

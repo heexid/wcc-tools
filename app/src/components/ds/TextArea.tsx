@@ -101,7 +101,8 @@ export function TextArea({
       </div>
       <div id={`${id}-foot`} className="flex w-full gap-compact">
         <p className={cn("min-w-0 flex-1 text-caption", err ? "text-text-danger" : "text-text-secondary")}>{err ?? helper}</p>
-        <p aria-live="polite" className={cn("text-caption text-right whitespace-nowrap", err ? "text-text-danger" : "text-text-tertiary")}>
+        {/* Counter: text/secondary, not Figma's text/tertiary (2.3:1 fails WCAG AA for 12 px text; axe, Organization Setup OS6). */}
+        <p aria-live="polite" className={cn("text-caption text-right whitespace-nowrap", err ? "text-text-danger" : "text-text-secondary")}>
           {text.length}/{maxLength}
         </p>
       </div>

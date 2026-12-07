@@ -1,0 +1,106 @@
+<!doctype html>
+<!--
+  CIR invite email for people added in Organization Setup › Team (Figma Workspace Onboarding ›
+  Get started · Organization Setup · Flow › EM-C). Subject: "You're invited to {{ .Data.workspace_name }} on CIR".
+  The link has NO expiry and works ONCE. Supabase Auth invite links (token_hash) always expire (mailer_otp_exp, at
+  most 24 h), so this email is sent by the app, not by the Auth "Invite user" template. The flow:
+    · the server stores a random invite token (hashed) per person, with used_at = null;
+    · the link opens /invite?token=…: if unused, it shows Create password (same screens as Reset password, CP1–CP3);
+    · on save the server sets the password, marks used_at, and sends the person to /login (snackbar "Password created");
+    · opening the link again, or with an unknown token, goes straight to /login with "This link was already used".
+  Sent by the app (src/lib/email/send.ts fills the placeholders, escaped, and the one if / else / end).
+  Placeholders keep the Go-template style of the other templates: .Data.workspace_name, .Data.invited_by,
+  .Data.role ("admin" | "crew"), .Data.invite_url, .Email, .SiteURL. Admins added in the Team step get this
+  template too: the access lines switch on .Data.role. DS tokens are inlined as in reset-password.html.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>You’re invited to {{ .Data.workspace_name }} on CIR</title>
+  </head>
+  <body style="margin: 0; padding: 0; background: #fafbfc">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background: #fafbfc">
+      <tr>
+        <td align="center" style="padding: 48px 16px">
+          <table
+            role="presentation"
+            width="100%"
+            cellpadding="0"
+            cellspacing="0"
+            style="max-width: 560px; background: #ffffff; border: 1px solid #e8eaf0; border-radius: 12px; font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
+          >
+            <tr>
+              <td style="padding: 48px 48px 0">
+                <table role="presentation" cellpadding="0" cellspacing="0">
+                  <tr>
+                    <td style="vertical-align: middle; padding-right: 8px">
+                      <img src="{{ .SiteURL }}/assets/mascot-64@2x.png" width="32" height="32" alt="" style="display: block; border: 0" />
+                    </td>
+                    <td style="vertical-align: middle; font-size: 20px; line-height: 28px; font-weight: 600; color: #202938">CIR</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 24px 48px 0; font-size: 20px; line-height: 28px; font-weight: 600; color: #202938">Join {{ .Data.workspace_name }} on CIR</td>
+            </tr>
+            <tr>
+              <td style="padding: 24px 48px 0; font-size: 14px; line-height: 22px; color: #606266">
+                {{ .Data.invited_by }} added you to <strong style="color: #202938; font-weight: 500">{{ .Data.workspace_name }}</strong>.
+                Create a password to start using your CIR workspace.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 24px 48px 0">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border: 1px solid #e8eaf0; border-radius: 12px">
+                  <tr>
+                    <td style="padding: 12px 16px; font-size: 13px; line-height: 20px; color: #606266; border-bottom: 1px solid #e8eaf0">Workspace</td>
+                    <td style="padding: 12px 16px; font-size: 13px; line-height: 20px; color: #202938; font-weight: 500; text-align: right; border-bottom: 1px solid #e8eaf0">{{ .Data.workspace_name }}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 12px 16px; font-size: 13px; line-height: 20px; color: #606266; border-bottom: 1px solid #e8eaf0">Your access</td>
+                    <td style="padding: 12px 16px; font-size: 13px; line-height: 20px; color: #202938; font-weight: 500; text-align: right; border-bottom: 1px solid #e8eaf0">{{ if eq .Data.role "admin" }}Admin · full access{{ else }}Crew · view only{{ end }}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 12px 16px; font-size: 13px; line-height: 20px; color: #606266">Sign in with</td>
+                    <td style="padding: 12px 16px; font-size: 13px; line-height: 20px; color: #202938; font-weight: 500; text-align: right; word-break: break-all">{{ .Email }}</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 24px 48px 0">
+                <a
+                  href="{{ .Data.invite_url }}"
+                  style="display: inline-block; padding: 8px 20px; border: 1px solid #8c03b3; border-radius: 9999px; background: #8c03b3; background-image: linear-gradient(180deg, #b23ad4 0%, #8200a6 100%); color: #ffffff; font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: none"
+                  >Create password</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 24px 48px 0; font-size: 14px; line-height: 22px; color: #606266">
+                {{ if eq .Data.role "admin" }}As an admin you can create and edit bookings, packages and invoices.{{ else }}As crew you can see bookings, the schedule and invoices. You can’t change them.{{ end }}
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 24px 48px 0; font-size: 13px; line-height: 20px; color: #606266">
+                This link works once and doesn’t expire. After you create your password, sign in from the CIR login page. Weren’t expecting this? You can ignore this email.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 24px 48px 0"><div style="height: 1px; background: #e8eaf0; line-height: 1px; font-size: 1px">&nbsp;</div></td>
+            </tr>
+            <tr>
+              <td style="padding: 24px 48px 48px; font-size: 13px; line-height: 20px; color: #a4abb6; word-break: break-all">
+                Button not working? Paste this link into your browser:<br />
+                {{ .Data.invite_url }}
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

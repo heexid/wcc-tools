@@ -10,11 +10,18 @@ import type { MascotApi, MascotState } from "./mascotScene";
 
 export type { MascotApi, MascotState };
 
-// Sizes: 32 (landing nav, Figma Asset/mascot), 64 (login, Figma Asset/mascot-large at 64) and "hero" (landing final CTA, Asset/mascot-large at 320 · tablet 240 · phone 200).
+// Sizes: 32 (landing nav, Figma Asset/mascot), 64 (login, Figma Asset/mascot-large at 64), "panel" (Organization Setup) and "hero" (landing final CTA, Asset/mascot-large at 320 · tablet 240 · phone 200).
 // The canvas overflows the box by a quarter of its size on every side (glow + bounce room).
 const SIZES = {
   32: { box: "size-32", inset: "-inset-8", png: "/assets/mascot-64.png", png2x: "/assets/mascot-64@2x.png" },
   64: { box: "size-64", inset: "-inset-16", png: "/assets/mascot-64.png", png2x: "/assets/mascot-64@2x.png" },
+  // Organization Setup panel (Figma OS-* right panel: Mascot/Setup at 240 · mobile band 150).
+  panel: {
+    box: "size-[calc(var(--spacing-48)*5)] max-tablet:size-[calc(var(--spacing-48)*3+var(--spacing-6))]",
+    inset: "-inset-1/4",
+    png: "/assets/mascot-hero.png",
+    png2x: "/assets/mascot-hero@2x.png",
+  },
   hero: {
     box: "size-[calc(var(--spacing-64)*5)] max-desktop:size-[calc(var(--spacing-48)*5)] max-tablet:size-[calc(var(--spacing-64)*3+var(--spacing-8))]",
     inset: "-inset-1/4",

@@ -250,12 +250,15 @@ select is((select coalesce(string_agg(c.relname, ', '), '') from pg_class c wher
             and not exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'workspace_id' and a.attnotnull)), '', 'every table has a required workspace_id');
 -- Reviewed 2026-11-25. A SECURITY DEFINER function bypasses row level security: add one here only after checking that
 -- every id it receives is limited to current_workspace_id().
+-- 2026-12-07 (021): accept_invite, email_available, provision_login, provision_workspace take no workspace id from a
+-- caller (they create one, or read it from a hashed invite token) and are executable by service_role only (see 022), as is
+-- invite_preview. update_default_payment writes only current_workspace_id()'s settings, after require_admin().
 select is((select array_agg(p.oid::regprocedure::text order by 1) from (select p.oid from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef order by p.oid::regprocedure::text) p),
   (select array_agg(x order by x) from unnest(array[
-    'account_workspace(jsonb)', 'archive_package(uuid)', 'cancel_booking(uuid,text)', 'create_invoice(uuid,text,text,numeric,numeric)', 'current_workspace_id()',
-    'ensure_crew_entry(uuid)', 'get_settings()', 'handle_new_user()', 'handle_user_role_change()', 'is_admin()', 'is_staff()', 'mark_password_changed()', 'my_profile()',
-    'profiles_sync_crew()', 'restore_package(uuid)', 'save_booking(jsonb)', 'save_booking_and_create_invoice(jsonb,jsonb)', 'save_package(jsonb)',
-    'update_business(jsonb)', 'update_display_name(text)']) x), 'every SECURITY DEFINER function is on the reviewed list');
+    'accept_invite(text,text,text)', 'account_workspace(jsonb)', 'archive_package(uuid)', 'cancel_booking(uuid,text)', 'create_invoice(uuid,text,text,numeric,numeric)', 'current_workspace_id()',
+    'email_available(text)', 'ensure_crew_entry(uuid)', 'get_settings()', 'handle_new_user()', 'handle_user_role_change()', 'invite_preview(text)', 'is_admin()', 'is_staff()', 'mark_password_changed()', 'my_profile()',
+    'profiles_sync_crew()', 'provision_login(uuid,text,text,text,text)', 'provision_workspace(jsonb)', 'restore_package(uuid)', 'save_booking(jsonb)', 'save_booking_and_create_invoice(jsonb,jsonb)', 'save_package(jsonb)',
+    'update_business(jsonb)', 'update_default_payment(jsonb)', 'update_display_name(text)']) x), 'every SECURITY DEFINER function is on the reviewed list');
 select is((select coalesce(string_agg(p.oid::regprocedure::text, ', '), '') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')), '', 'none of them is callable signed out');
 select is((select coalesce(string_agg(p.oid::regprocedure::text, ', '), '') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ~* 'order by (s\.)?updated_at desc\s+limit 1'), '', 'nothing reads "the latest settings row"');
 select * from finish();

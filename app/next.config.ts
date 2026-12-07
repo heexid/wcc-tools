@@ -60,7 +60,9 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: "2mb" } },
   // The PDF route reads Inter from public/fonts/pdf at runtime; trace the files into its serverless bundle
   // (public/ alone goes to the CDN on Vercel) — P9 review #2.
-  outputFileTracingIncludes: { "/api/invoices/[id]/pdf": ["./public/fonts/pdf/**"] },
+  // Organization Setup's emails (src/lib/email/send.ts) read app/emails/*.html at runtime, from the Server Actions of
+  // /get-started.
+  outputFileTracingIncludes: { "/api/invoices/[id]/pdf": ["./public/fonts/pdf/**"], "/get-started": ["./emails/**"] },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

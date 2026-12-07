@@ -9,12 +9,19 @@ import { PasswordRule } from "@/components/ds/PasswordRule";
 import { Txt } from "@/components/ds/Txt";
 import { useAuthMascot } from "@/components/login/AuthShell";
 import type { MascotState } from "@/components/login/Mascot";
-import { NetworkError, newPasswordRules, resetPassword, type ResetPasswordErrors } from "@/lib/data/repo";
+import { acceptInvite, NetworkError, newPasswordRules, resetPassword, type ResetPasswordErrors } from "@/lib/data/repo";
+import { SETUP_MSG } from "@/lib/setup/rules";
 
 // Create new password (Figma RP1–RP3, RP-E1, RP-E2) and Link expired (RP-X). See app/(auth)/reset-password/page.tsx.
 // Live rules under New password (the Change password checklist minus "different from current"); on Update, unmet
 // rules stay grey ×, New password and Confirm show their errors, the first wrong field takes focus and the mascot
 // shakes. Success → every session is signed out → Login with "Password updated. Log in with your new password" (L-S2).
+// Invite mode (ORGANIZATION-SETUP-PLAN US-OS7, Figma CP1–CP3, CP-E1): the same card and journey with "Create password"
+// words, plus Full name above the password (D11). Success → Login with "Password created" (L-S3, email prefilled); a
+// link used meanwhile → Login with "This link was already used".
+
+export type InviteInfo = { token: string; email: string; workspaceName: string };
+type Errors = ResetPasswordErrors & { name?: "invalid" };
 
 const NEXT_MSG: Record<NonNullable<ResetPasswordErrors["next"]>, string> = {
   rules: "Use a password that meets both rules",
@@ -27,16 +34,22 @@ const isPasswordField = (el: EventTarget | null) => {
   const input = el instanceof HTMLInputElement ? el : el.parentElement?.querySelector("input");
   return input?.name === "next" || input?.name === "confirm";
 };
+const isNameField = (el: EventTarget | null) => el instanceof HTMLInputElement && el.name === "name";
 
-export function ResetPasswordForm({ valid }: { valid: boolean }) {
+export function ResetPasswordForm({ valid, invite }: { valid: boolean; invite?: InviteInfo }) {
   const [expired, setExpired] = useState(!valid);
-  return expired ? <LinkExpired /> : <CreatePassword onExpired={() => setExpired(true)} />;
+  return expired ? <LinkExpired /> : <CreatePassword invite={invite} onExpired={() => setExpired(true)} />;
 }
 
-function CreatePassword({ onExpired }: { onExpired: () => void }) {
+function CreatePassword({ invite, onExpired }: { invite?: InviteInfo; onExpired: () => void }) {
   const router = useRouter();
-  const [v, setV] = useState({ next: "", confirm: "" });
-  const [errors, setErrors] = useState<ResetPasswordErrors>({});
+  const [v, setV] = useState({ name: "", next: "", confirm: "" });
+  const [errors, setErrors] = useState<Errors>({});
+  const [typing, setTyping] = useState(false);
+  // The invite token is a credential: keep it in memory, drop it from the address bar and history.
+  useEffect(() => {
+    if (invite) history.replaceState(history.state, "", "/invite");
+  }, [invite]);
   const [network, setNetwork] = useState(false);
   const [pending, setPending] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -48,29 +61,41 @@ function CreatePassword({ onExpired }: { onExpired: () => void }) {
     const t = setTimeout(() => setMood(null), 1600);
     return () => clearTimeout(t);
   }, [mood]);
-  const state: MascotState = pending ? "loading" : (mood ?? (focused ? (revealed ? "peek" : "password") : "idle"));
+  const state: MascotState = pending ? "loading" : (mood ?? (focused ? (revealed ? "peek" : "password") : typing ? "typing" : "idle"));
   const mascot = useAuthMascot(state);
   const flashError = () => {
     if (mood === "error") mascot.current?.react("shake");
     setMood("error");
   };
   const rules = newPasswordRules(v.next);
-  const field = (name: "next" | "confirm") => form.current?.elements.namedItem(name) as HTMLInputElement | null;
+  const field = (name: "name" | "next" | "confirm") => form.current?.elements.namedItem(name) as HTMLInputElement | null;
 
-  const show = (e: ResetPasswordErrors) => {
+  const show = (e: Errors) => {
     setErrors(e);
     flashError();
-    field(e.next ? "next" : "confirm")?.focus();
+    field(e.name ? "name" : e.next ? "next" : "confirm")?.focus();
   };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const local: ResetPasswordErrors = {};
+    const local: Errors = {};
+    if (invite && (v.name.trim().length < 2 || v.name.trim().length > 50)) local.name = "invalid";
     if (!rules.length || !rules.letterAndNumber) local.next = "rules";
     if (v.next !== v.confirm) local.confirm = "mismatch";
-    if (local.next || local.confirm) return show(local);
+    if (local.name || local.next || local.confirm) return show(local);
     setPending(true);
     try {
+      if (invite) {
+        const r = await acceptInvite({ token: invite.token, name: v.name, next: v.next, confirm: v.confirm });
+        if (r.ok) {
+          setMood("success");
+          router.replace(`/login?invited=1&email=${encodeURIComponent(r.email)}`);
+          return; // stay in "Creating…" until Login takes over
+        }
+        setPending(false);
+        if ("used" in r) return router.replace("/login?used=1");
+        return show(r.errors);
+      }
       const r = await resetPassword(v);
       if (r.ok) {
         setMood("success");
@@ -88,7 +113,7 @@ function CreatePassword({ onExpired }: { onExpired: () => void }) {
     }
   }
 
-  const set = (k: "next" | "confirm") => (e: React.ChangeEvent<HTMLInputElement>) => {
+  const set = (k: "name" | "next" | "confirm") => (e: React.ChangeEvent<HTMLInputElement>) => {
     mascot.current?.keystroke();
     setV((s) => ({ ...s, [k]: e.target.value }));
     if (errors[k]) setErrors((x) => ({ ...x, [k]: undefined }));
@@ -99,15 +124,24 @@ function CreatePassword({ onExpired }: { onExpired: () => void }) {
       ref={form}
       noValidate
       onSubmit={submit}
-      onFocus={(e) => setFocused(isPasswordField(e.target))}
-      onBlur={(e) => setFocused(isPasswordField(e.relatedTarget))}
+      onFocus={(e) => (setFocused(isPasswordField(e.target)), setTyping(isNameField(e.target)))}
+      onBlur={(e) => (setFocused(isPasswordField(e.relatedTarget)), setTyping(isNameField(e.relatedTarget)))}
       className="flex w-full flex-col items-center gap-base motion-stagger"
     >
       <div className="flex w-[calc(var(--spacing-64)*4+var(--spacing-32)+var(--spacing-12))] flex-col items-center gap-micro">
         <h2 className="text-heading-panel text-text-primary">
-          <Txt>Create a new password</Txt>
+          <Txt>{invite ? "Create your password" : "Create a new password"}</Txt>
         </h2>
-        <p className="text-center text-body text-text-secondary">Pick one you don’t use anywhere else</p>
+        <p className="text-center text-body text-text-secondary">
+          {invite ? (
+            <>
+              You sign in to {invite.workspaceName} with
+              <span className="block text-body-strong text-text-primary wrap-anywhere">{invite.email}</span>
+            </>
+          ) : (
+            "Pick one you don’t use anywhere else"
+          )}
+        </p>
       </div>
       {network && (
         <div className="motion-collapse -mt-base w-full">
@@ -120,14 +154,27 @@ function CreatePassword({ onExpired }: { onExpired: () => void }) {
           </div>
         </div>
       )}
+      {invite && (
+        <InputField
+          label="Full name"
+          required
+          name="name"
+          autoComplete="name"
+          placeholder="e.g. Rina Putri"
+          value={v.name}
+          disabled={pending}
+          error={errors.name ? SETUP_MSG.name : undefined}
+          onChange={set("name")}
+        />
+      )}
       <div className="flex w-full flex-col gap-base">
         <InputField
-          label="New password"
+          label={invite ? "Password" : "New password"}
           required
           name="next"
           type="password"
           autoComplete="new-password"
-          placeholder="Enter new password"
+          placeholder={invite ? "Enter a password" : "Enter new password"}
           value={v.next}
           disabled={pending}
           error={errors.next ? NEXT_MSG[errors.next] : undefined}
@@ -141,7 +188,7 @@ function CreatePassword({ onExpired }: { onExpired: () => void }) {
         </ul>
       </div>
       <InputField
-        label="Confirm new password"
+        label={invite ? "Confirm password" : "Confirm new password"}
         required
         name="confirm"
         type="password"
@@ -155,7 +202,7 @@ function CreatePassword({ onExpired }: { onExpired: () => void }) {
       />
       <div className="flex w-full">
         <Button type="submit" loading={pending} className="w-full">
-          {pending ? "Updating…" : network ? "Try again" : "Update password"}
+          {pending ? (invite ? "Creating…" : "Updating…") : network ? "Try again" : invite ? "Create password" : "Update password"}
         </Button>
       </div>
     </form>

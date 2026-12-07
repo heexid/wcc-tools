@@ -285,6 +285,7 @@ export function createMascot(container, options = {}) {
   let blinkAt = -1;
   let doubleBlink = false;
   let shakeAt = -1;
+  let jumpAt = -1; // react("jump"): the Welcome screen's keyframed hop (ORGANIZATION-SETUP-PLAN §4.4)
   let nextSneak = rand(2.5, 4.5);
   let override = null; // { until, eyes?, look?, glow? }
   let pointer = null; // { x, y } in look space
@@ -342,6 +343,11 @@ export function createMascot(container, options = {}) {
     if (kind === "blink") blinkAt = t;
     else if (kind === "bounce" && !reduce.matches) bodyY.v += 2.6;
     else if (kind === "shake") shakeAt = reduce.matches ? -1 : t;
+    else if (kind === "jump") {
+      // Happy eyes for the whole hop; under reduced motion that is all that happens (no movement).
+      override = { until: t + 0.9, eyes: [eye({ happy: 1 }), eye({ happy: 1 })], glow: 1.7 };
+      if (!reduce.matches) jumpAt = t;
+    }
     else if (kind === "giggle") {
       override = { until: t + 0.9, eyes: [eye({ happy: 1 }), eye({ happy: 1 })], glow: 1.6 };
       if (!reduce.matches) bodyY.v += 2.4;
@@ -477,9 +483,45 @@ export function createMascot(container, options = {}) {
     body.rotation.y = lookX.x * 0.42;
     body.rotation.x = -lookY.x * 0.36;
     root.rotation.z = tilt.x - lookX.x * 0.05 + shakeX * 0.6;
-    root.position.set(shakeX, floatY + bodyY.x, 0);
+    // Jump (squash and stretch): anticipation 0.12 s squash · launch 0.22 s ease-out with a stretch · apex 0.12 s ·
+    // fall 0.2 s ease-in · landing hands the squash and settle to the body spring. Height ≈ a quarter of the body.
+    let jumpY = 0;
+    let jx = 1;
+    let jy = 1;
+    if (jumpAt >= 0) {
+      const jt = t - jumpAt;
+      const H = 0.55;
+      const mix = (a, b, f) => a + (b - a) * f;
+      const out = (f) => 1 - (1 - f) ** 3;
+      const inn = (f) => f ** 2.2;
+      if (jt < 0.12) {
+        const f = out(jt / 0.12);
+        jumpY = -0.06 * f;
+        jx = mix(1, 1.12, f);
+        jy = mix(1, 0.86, f);
+      } else if (jt < 0.34) {
+        const f = (jt - 0.12) / 0.22;
+        jumpY = mix(-0.06, H, out(f));
+        // The squash flows into the stretch over the first 30% (a one-frame flip reads as a glitch), then relaxes.
+        const g = Math.min(1, f / 0.3);
+        const r = Math.max(0, (f - 0.3) / 0.7);
+        jx = mix(mix(1.12, 0.92, out(g)), 1, r);
+        jy = mix(mix(0.86, 1.1, out(g)), 1, r);
+      } else if (jt < 0.46) {
+        jumpY = H - 0.02 * Math.sin(((jt - 0.34) / 0.12) * Math.PI);
+      } else if (jt < 0.66) {
+        const f = inn((jt - 0.46) / 0.2);
+        jumpY = mix(H, 0, f);
+        jx = mix(1, 0.95, f);
+        jy = mix(1, 1.06, f);
+      } else {
+        jumpAt = -1;
+        bodyY.v -= 2.4; // landing: the spring squashes (sq below) and settles
+      }
+    }
+    root.position.set(shakeX, floatY + bodyY.x + jumpY, 0);
     const sq = clamp(bodyY.v * 0.04, -0.1, 0.1) + breathe;
-    root.scale.set(1 - sq * 0.5, 1 + sq, 1 - sq * 0.5);
+    root.scale.set((1 - sq * 0.5) * jx, (1 + sq) * jy, (1 - sq * 0.5) * jx);
 
     const lift = Math.max(0, root.position.y);
     const s = 1 - lift * 0.45;

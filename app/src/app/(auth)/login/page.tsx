@@ -24,7 +24,8 @@ import { EMAIL } from "@/lib/email";
 // Figma: Login page — P1 empty · P2 filled · P3 logging in · E1 required · E2 email format ·
 // E3 wrong credentials · E4 session expired (?expired=1) · E5 Caps Lock · E6 server unreachable.
 // Forgot password? → /forgot-password (PASSWORD-RESET-PLAN; replaces E7). Arrivals: L-S1 `?sent=1` "Check your email
-// for a reset link" · L-S2 `?reset=1` "Password updated. Log in with your new password" (email prefilled via ?email=).
+// for a reset link" · L-S2 `?reset=1` "Password updated. Log in with your new password" (email prefilled via ?email=) ·
+// L-S3 `?invited=1` "Password created…" · CP-X `?used=1` "This link was already used…" (ORGANIZATION-SETUP-PLAN).
 // The card, background and mascot are the shared AuthShell (app/(auth)/layout.tsx).
 // Motion: the panel content follows in a 50ms stagger (rare surface, CSS only — typing works at once); a notice opens
 // its own row so the fields slide down instead of jumping.
@@ -58,6 +59,9 @@ const ARRIVALS = {
   loggedOut: "You’ve logged out",
   sent: "Check your email for a reset link",
   reset: "Password updated. Log in with your new password",
+  // Organization Setup invites (L-S3 / CP-X): after Create password, and for a link that was already used.
+  invited: "Password created. Log in with your new password",
+  used: "This link was already used. Log in with your password",
 } as const;
 
 function LoginForm() {
@@ -65,7 +69,7 @@ function LoginForm() {
   const params = useSearchParams();
   const expired = params.get("expired") === "1";
   const arrival =
-    (["loggedOut", "sent", "reset"] as const).find(
+    (["loggedOut", "sent", "reset", "invited", "used"] as const).find(
       (k) => params.get(k) === "1",
     ) ?? null;
   const [email, setEmail] = useState(() =>
@@ -82,7 +86,7 @@ function LoginForm() {
   const [focused, setFocused] = useState<"email" | "password" | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [mood, setMood] = useState<"error" | "success" | "happy" | null>(
-    arrival === "sent" || arrival === "reset" ? "happy" : null,
+    arrival === "sent" || arrival === "reset" || arrival === "invited" ? "happy" : null,
   );
   useEffect(() => {
     if (mood !== "error" && mood !== "happy") return;

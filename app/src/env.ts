@@ -14,6 +14,14 @@ const schema = z
     // Server only. Never prefix with NEXT_PUBLIC_.
     SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
     SENTRY_DSN: z.url().optional(),
+    // App-sent email (Organization Setup: workspace ready + invites). Server only. Unset → logged, not sent.
+    SMTP_HOST: z.string().min(1).optional(),
+    SMTP_PORT: z.string().regex(/^\d+$/).optional(),
+    SMTP_USER: z.string().min(1).optional(),
+    SMTP_PASS: z.string().min(1).optional(),
+    SMTP_FROM: z.string().min(1).optional(),
+    // Links in those emails; defaults to the site the request came from.
+    SITE_URL: z.url().optional(),
     // Test-only switches.
     NEXT_PUBLIC_TODAY: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected YYYY-MM-DD").optional(),
     NEXT_PUBLIC_LATENCY: z.string().regex(/^\d+$/).optional(),
@@ -28,6 +36,8 @@ const schema = z
       if (!e.NEXT_PUBLIC_SUPABASE_ANON_KEY) add("NEXT_PUBLIC_SUPABASE_ANON_KEY", "required when DATA_SOURCE=supabase");
       if (hosted(e.APP_ENV) && !e.SUPABASE_SERVICE_ROLE_KEY) add("SUPABASE_SERVICE_ROLE_KEY", "required when DATA_SOURCE=supabase in staging/production");
     }
+
+    if (e.SMTP_HOST && (!e.SMTP_USER || !e.SMTP_PASS)) add("SMTP_USER", "SMTP_USER and SMTP_PASS are required with SMTP_HOST");
 
     if (e.APP_ENV !== "test" && e.NEXT_PUBLIC_TODAY) add("NEXT_PUBLIC_TODAY", "frozen clock is only allowed when APP_ENV=test");
     if (hosted(e.APP_ENV) && e.NEXT_PUBLIC_LATENCY) add("NEXT_PUBLIC_LATENCY", "simulated latency is not allowed in staging/production");
@@ -54,6 +64,12 @@ export function parseEnv(source: Record<string, string | undefined> = process.en
     NEXT_PUBLIC_SUPABASE_ANON_KEY: blank(source.NEXT_PUBLIC_SUPABASE_ANON_KEY),
     SUPABASE_SERVICE_ROLE_KEY: blank(source.SUPABASE_SERVICE_ROLE_KEY),
     SENTRY_DSN: blank(source.SENTRY_DSN),
+    SMTP_HOST: blank(source.SMTP_HOST),
+    SMTP_PORT: blank(source.SMTP_PORT),
+    SMTP_USER: blank(source.SMTP_USER),
+    SMTP_PASS: blank(source.SMTP_PASS),
+    SMTP_FROM: blank(source.SMTP_FROM),
+    SITE_URL: blank(source.SITE_URL),
     NEXT_PUBLIC_TODAY: blank(source.NEXT_PUBLIC_TODAY),
     NEXT_PUBLIC_LATENCY: blank(source.NEXT_PUBLIC_LATENCY),
   });

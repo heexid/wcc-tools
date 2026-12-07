@@ -8,7 +8,8 @@ type Contract =
   | "listPackages" | "savePackage" | "archivePackage" | "restorePackage" | "listCrew" | "listPeople"
   | "listBookings" | "listAllBookings" | "countBookings" | "getBooking" | "getKpis" | "getUpcoming" | "getCrewSchedule" | "getInvoiceSnapshot"
   | "saveBooking" | "createInvoice" | "saveBookingAndCreateInvoice" | "cancelBooking" | "nextInvoiceTypes"
-  | "getSettings" | "getBusiness" | "updateBusiness" | "NetworkError";
+  | "getSettings" | "getBusiness" | "updateBusiness" | "NetworkError"
+  | "checkEmail" | "createWorkspace" | "acceptInvite" | "saveDefaultPayment";
 
 type M = typeof Mock;
 type S = typeof Supabase;

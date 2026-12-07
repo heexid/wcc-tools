@@ -3,6 +3,7 @@
 // zero, then the seed. The shim is local-only: on Supabase all of it already exists.
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { pgtap } from "@electric-sql/pglite-pgtap";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,7 +13,14 @@ export const SUPABASE_DIR = join(import.meta.dirname, "..", "..", "supabase");
 const SUPABASE_SHIM = `
   create schema if not exists auth;
   create schema if not exists extensions;
-  create table if not exists auth.users (id uuid primary key default gen_random_uuid(), email text unique, raw_user_meta_data jsonb not null default '{}', raw_app_meta_data jsonb not null default '{}');
+  create table if not exists auth.users (id uuid primary key default gen_random_uuid(), email text unique, raw_user_meta_data jsonb not null default '{}', raw_app_meta_data jsonb not null default '{}',
+    -- the columns Supabase's auth.users has that migration 021 (provision_login) writes, as on Supabase
+    instance_id uuid, aud text, role text, encrypted_password text, email_confirmed_at timestamptz,
+    created_at timestamptz default now(), updated_at timestamptz default now(),
+    confirmation_token text, recovery_token text, email_change_token_new text, email_change text);
+  create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
+    user_id uuid not null references auth.users (id) on delete cascade, identity_data jsonb not null, provider text not null,
+    last_sign_in_at timestamptz, created_at timestamptz, updated_at timestamptz, unique (provider_id, provider));
   -- Same lookup as Supabase's auth.uid(): the JWT "sub" claim of the current request.
   create or replace function auth.uid() returns uuid language sql stable as $$
     select coalesce(
@@ -37,6 +45,7 @@ const SUPABASE_SHIM = `
     name text, owner uuid, metadata jsonb);
   alter table storage.objects enable row level security;
   create extension if not exists pgtap with schema extensions;
+  create extension if not exists pgcrypto with schema extensions;
   alter database template1 set search_path = "$user", public, extensions;
   set search_path = "$user", public, extensions;
 `;
@@ -61,7 +70,7 @@ export const sqlFiles = (dir: string) => readdirSync(dir).filter((f) => f.endsWi
 
 export async function bootDb(opts: { quiet?: boolean; seed?: boolean; beforeMigration?: (pg: PGlite, file: string) => Promise<void> } = {}): Promise<PGlite> {
   const log = (m: string) => !opts.quiet && console.log(m);
-  const pg = await PGlite.create({ extensions: { pg_trgm, pgtap } });
+  const pg = await PGlite.create({ extensions: { pg_trgm, pgtap, pgcrypto } });
   await pg.exec(SUPABASE_SHIM);
   for (const m of sqlFiles(join(SUPABASE_DIR, "migrations"))) {
     await opts.beforeMigration?.(pg, m);

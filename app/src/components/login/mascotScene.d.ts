@@ -22,7 +22,8 @@ export interface MascotApi {
   /** Look at a page point (clientX / clientY), e.g. the caret while typing. */
   lookAtClient(clientX: number, clientY: number): void;
   keystroke(): void;
-  react(kind: "blink" | "bounce" | "shake" | "giggle"): void;
+  /** "jump": a keyframed hop with happy eyes (Welcome); reduced motion keeps only the happy eyes. */
+  react(kind: "blink" | "bounce" | "shake" | "giggle" | "jump"): void;
   destroy(): void;
 }
 
