@@ -270,6 +270,6 @@ Every element on the Figma frames maps to an existing component. Extensions are 
 - Welcome is marked as seen per account in `localStorage`.
 
 **Before turning it on for real customers (OS8).**
-1. Apply migration 021 to live. This is a manual SQL run, since there's no `db push`.
+1. ~~Apply migration 021 to live.~~ ✅ Done 2026-12-07, after a fresh dump (kept privately, outside the repo, with a rollback script). Grants checked: anon can call none of the functions; only `update_default_payment` is open to signed-in users.
 2. Set `SMTP_HOST/PORT/USER/PASS/FROM` in Vercel. Without them, emails are logged as "not sent".
 3. Turn on automatic backups (SD0).
