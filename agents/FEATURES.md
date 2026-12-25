@@ -30,6 +30,7 @@ The app has two modules, **Booking** and **Package Library**, plus a login page 
 | 18 | [Roles and permissions](#18-roles-and-permissions) | Whole app | — |
 | 19 | [Leave guard (unsaved changes)](#19-leave-guard-unsaved-changes) | New and Edit booking | Admin |
 | 20 | [Workspace & Crew](#20-workspace--crew) | `/workspace` | Everyone (Admin edits business information) |
+| 21 | [Payment instructions](#21-payment-instructions) | `/payment-instructions` | Admin edits, Crew reads |
 
 ---
 
@@ -42,7 +43,7 @@ The app has two modules, **Booking** and **Package Library**, plus a login page 
 
 ## 2. App launcher
 
-- The **⋮⋮ button** in the Global header opens an "App launcher" popover with three live tiles: **Booking**, **Package Lib** and **Workspace & Crew**. A fourth tile, **Bookmark**, is shown as "Coming soon" and can't be opened.
+- The **⋮⋮ button** in the Global header opens an "App launcher" popover with four live tiles: **Booking**, **Package Lib**, **Crew** and **Payments**. A fifth tile, **Bookmark**, is shown as "Coming soon" and can't be opened.
 - The current module's tile is highlighted.
 - Keyboard: Tab and arrow keys move between tiles, Enter opens one, and Esc closes the popover and returns focus to the ⋮⋮ button.
 - If a New or Edit booking has unsaved changes, the leave guard appears before switching modules (see [19](#19-leave-guard-unsaved-changes)).
@@ -69,6 +70,7 @@ Route: `/bookings/new`. One form holds everything about a booking.
 - **Additional items:** add or remove rows. Each row has a name, a price (whole Rupiah, 0 or more), and a quantity (1–999). The subtotal for each row is shown live.
 - **Live summary card:** package price, items total, subtotal and total update on every keystroke.
 - **Terms & Conditions:** prefilled from the workspace default and editable per booking (up to 255 characters, with a counter). The server also checks this.
+- **Payment instruction (required):** starts empty. Click the card to pick one of the instructions that are On. The list also has **Add payment instruction**, which opens the Payment instructions page in a new tab; the new one is selected here when it's created. **Manage** opens the page too. The server copies the details onto the booking (see [21](#21-payment-instructions)).
 - **Save booking** creates the booking as **Draft** with no invoices. You can also create the first invoice from this same screen (see [5](#5-first-invoice-dp-or-full)).
 - The date can be prefilled by clicking an empty day in the calendar.
 
@@ -100,7 +102,8 @@ Started from the **Invoices (n)** section of the **Edit booking** screen. Availa
 
 Route: `/bookings/[id]/edit`. Opened from the **Edit booking** button in the detail panel.
 
-- Editable: client name, phone, package (re-pick), additional items, booking date, crew, and Terms & Conditions.
+- Editable: client name, phone, package (re-pick), additional items, booking date, crew, payment instruction (re-pick) and Terms & Conditions.
+- The booking keeps the payment details it was saved with. The card is tagged **Off** when that instruction was turned Off (it stays until another is picked), **Not in library** for details from before the library, and **Updated in library** when the library entry changed after the booking got an invoice; **Use latest** copies the new details.
 - The total recalculates as you type. A **diff strip** shows the change in total, the change since the last invoice, and any date move ("Moved from …").
 - **Total can't drop below what's already paid.** If an edit would do that, Save is blocked and an inline error shows the amount already paid.
 - Saving never changes existing invoices.
@@ -237,6 +240,7 @@ Permissions are enforced in two places: the screens hide the controls, and the d
 - Invoices are append-only and never edited. Numbers come from a per-year sequence (`INV-YYYY-NNNN`).
 - Archived packages can't be picked for new selections, but stay on existing bookings.
 - A booking can't be saved with a total lower than what has already been paid.
+- Payment instructions are never deleted. Editing one updates the bookings that have no invoice yet; issued invoices never change.
 
 ## Not in this version
 
@@ -254,3 +258,14 @@ Route: `/workspace`, from the app launcher.
 - **Admin & crew** lists every active person: name, account type (Admin, Crew or No login), job title and number of upcoming bookings. You come first. Search by name or job title, and filter by type.
 - **Click a person** to see their **Upcoming** and **Past** bookings. Canceled bookings are left out. Click a booking to see its details without leaving the page, or **See in Booking** for the table filtered by that person.
 - The list is view only. The developer manages accounts (see [`DEPLOY.md`](DEPLOY.md)).
+
+## 21. Payment instructions
+
+Route: `/payment-instructions`, from the **Payments** tile in the app launcher.
+
+- The bank accounts clients pay to. A workspace can have many. Each shows the **payment receipt name** (e.g. Bank BCA), account name, account number, how many bookings use it, last updated and an **On/Off** toggle.
+- **New payment instruction** and **Edit** open a modal with the three fields. A bank + account number that is already On is refused ("This account is already in the list").
+- **No delete.** Turning one **Off** hides it from the booking form's list; bookings that use it keep it. Turning off the last one that's On asks first.
+- **Editing** one updates every booking that uses it and has no invoice yet (not canceled). Bookings with an invoice keep their details, and issued invoices never change. The modal says how many bookings that is.
+- Search by bank, account number or account name. Crew see the list read-only.
+- The Organization Setup "Ready" step adds its bank account to this list.

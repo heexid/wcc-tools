@@ -50,6 +50,15 @@ async function addPackage(pg: PGlite, name: string, price: number, active = true
   return r.rows[0].id;
 }
 
+async function addPaymentInstruction(pg: PGlite, p: { receiptName: string; accountNumber: string; accountName: string; active: boolean }): Promise<string> {
+  const r = await pg.query<{ id: string }>(
+    "insert into public.payment_instructions (receipt_name, account_number, account_name, is_active) values ($1, $2, $3, $4) returning id",
+    [p.receiptName, p.accountNumber, p.accountName, p.active],
+  );
+  return r.rows[0].id;
+}
+const PARITY_PAYMENT = { receiptName: "Bank Parity", accountNumber: "5551234567", accountName: "Parity Studio", active: true };
+
 const lines = (items: [number, number][]) => items.map(([price, qty], i) => ({ name: `Item ${i + 1}`, price, qty }));
 
 // ── Invoice vectors ─────────────────────────────────────────────────────────────────────────────
@@ -57,8 +66,9 @@ type InvoiceCase = (typeof invoiceVectors.cases)[number] & { cancel?: boolean; e
 
 async function invoiceCase(pg: PGlite, c: InvoiceCase) {
   const pkg = await addPackage(pg, "pkg_parity", c.packagePrice);
+  const pay = await addPaymentInstruction(pg, PARITY_PAYMENT);
   await asAdmin(pg);
-  const base = { clientName: "Parity Client", clientPhone: "081234567890", packageId: pkg, bookingDate: "2026-12-05", crewIds: [], terms: "" };
+  const base = { clientName: "Parity Client", clientPhone: "081234567890", packageId: pkg, paymentInstructionId: pay, bookingDate: "2026-12-05", crewIds: [], terms: "" };
   const b = await saveBooking(pg, { ...base, items: lines(c.items as [number, number][]) });
   const id = b.id as string;
   for (const p of c.prior as Req[]) await createInvoice(pg, id, p);
@@ -76,7 +86,7 @@ async function invoiceCase(pg: PGlite, c: InvoiceCase) {
 // ── Booking vectors ─────────────────────────────────────────────────────────────────────────────
 type BookingCase = {
   name: string;
-  existing?: { input: Record<string, unknown>; invoices?: Req[]; cancel?: boolean; archive?: string; reprice?: Record<string, number> };
+  existing?: { input: Record<string, unknown>; invoices?: Req[]; cancel?: boolean; archive?: string; reprice?: Record<string, number>; paymentOff?: string };
   input: Record<string, unknown>;
   expect: { errors?: Record<string, unknown>; booking?: Record<string, unknown> };
 };
@@ -87,6 +97,8 @@ const camel = (row: Record<string, unknown>) =>
 async function bookingCase(pg: PGlite, c: BookingCase) {
   const pkgIds: Record<string, string> = {};
   for (const p of bookingVectors.packages) pkgIds[p.key] = await addPackage(pg, p.key, p.price, p.active);
+  const payIds: Record<string, string> = {};
+  for (const p of bookingVectors.paymentInstructions) payIds[p.key] = await addPaymentInstruction(pg, p);
   const crewIds: Record<string, string> = {};
   for (const k of bookingVectors.crew) crewIds[k] = (await pg.query<{ id: string }>("insert into public.crew (name) values ($1) returning id", [k])).rows[0].id;
 
@@ -105,7 +117,7 @@ async function bookingCase(pg: PGlite, c: BookingCase) {
       eventStart: v.eventStart,
       location: v.location,
       notes: v.notes,
-      paymentInstruction: v.paymentInstruction,
+      paymentInstructionId: v.paymentKey ? payIds[v.paymentKey as string] : null,
       expectedUpdatedAt: v.expectedUpdatedAt === "$current" ? current : v.expectedUpdatedAt === "$stale" ? "2000-01-01T00:00:00.000Z" : undefined,
     };
   };
@@ -119,6 +131,7 @@ async function bookingCase(pg: PGlite, c: BookingCase) {
     await asOwner(pg);
     for (const [key, price] of Object.entries(c.existing.reprice ?? {})) await pg.query("update public.packages set price = $1 where id = $2", [price, pkgIds[key]]);
     if (c.existing.archive) await pg.query("update public.packages set is_active = false, archived_at = now() where id = $1", [pkgIds[c.existing.archive]]);
+    if (c.existing.paymentOff) await pg.query("update public.payment_instructions set is_active = false where id = $1", [payIds[c.existing.paymentOff]]);
     await asAdmin(pg);
   }
   // The version the form would hold: iso_utc(updated_at), read as the owner (the API's own format).

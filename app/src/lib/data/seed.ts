@@ -10,18 +10,25 @@
 //   month calendar. Oct has 20 bookings so "+4" would hold if Nov had 24.
 import { addDays, type ISODate } from "@/lib/format";
 import { buildInvoice, recompute, syncCounters } from "./ledger";
-import type { Booking, Crew, Db, DpMethod, InvoiceType, Package } from "./types";
+import type { Booking, Crew, Db, DpMethod, InvoiceType, Package, PaymentInstructionItem } from "./types";
 
 /** "2026-11-02 13:20" (Asia/Jakarta) → ISO UTC. */
 export const at = (local: string) => new Date(`${local.replace(" ", "T")}:00+07:00`).toISOString();
 
-/** Studio account (Figma lane I) — prefills every booking's payment instruction. */
 /** Saved-data schema version: the store reseeds when localStorage holds another one. Bump on any Db shape change.
  *  2: bookings carry a payment instruction (lane I) · 3: invoice snapshots carry the business + package summary (F15)
- *  · 4: bookings + new snapshots carry eventStart / location / notes (2026-11-21). */
-export const DB_VERSION = 7;
+ *  · 4: bookings + new snapshots carry eventStart / location / notes (2026-11-21) · 8: payment instructions library (023). */
+export const DB_VERSION = 8;
 
+/** The studio's main account: every seeded booking picked it. */
 export const DEFAULT_PAYMENT = { receiptName: "Bank BCA", accountNumber: "1234567890", accountName: "bs.moment Studio" };
+
+/** Payment instructions library (Figma Payment Instructions P01): two On, one Off. */
+export const PAYMENT_INSTRUCTIONS: PaymentInstructionItem[] = [
+  { id: "pi_bca", ...DEFAULT_PAYMENT, isActive: true, createdAt: "2026-09-01T03:00:00.000Z", updatedAt: "2026-09-01" },
+  { id: "pi_mandiri", receiptName: "Bank Mandiri", accountNumber: "1370012345678", accountName: "bs.moment Studio", isActive: true, createdAt: "2026-10-05T03:00:00.000Z", updatedAt: "2026-10-05" },
+  { id: "pi_bni", receiptName: "Bank BNI", accountNumber: "0298765432", accountName: "Budi Santoso", isActive: false, createdAt: "2026-09-10T03:00:00.000Z", updatedAt: "2026-11-02" },
+];
 
 /** Figma Bookings 11 header / "From" block. */
 export const DEFAULT_BUSINESS = { name: "bs.moment", address: "Jl. Rawa Mangun No. 12, Jakarta Timur", phone: "+62 21-555-0100", email: "finance@bs-moment.com" };
@@ -165,6 +172,7 @@ export function seedDb(): Db {
     version: DB_VERSION,
     fixture: "seed",
     packages: PACKAGES.map((p) => ({ ...p })),
+    paymentInstructions: PAYMENT_INSTRUCTIONS.map((p) => ({ ...p })),
     // Every account has a linked crew entry (migration 014 adds it in SQL, so gen-seed-sql skips it).
     crew: [...CREW.map((c) => ({ ...c })), { id: "crew_me", name: "bs.moment", role: "", isActive: true, userId: "user_admin" }],
     bookings: [],
@@ -212,6 +220,7 @@ export function seedDb(): Db {
       notes: d.event?.[2] ?? "",
       terms: DEFAULT_TERMS,
       paymentInstruction: { ...DEFAULT_PAYMENT },
+      paymentInstructionId: "pi_bca",
       items: (d.items ?? []).map(([name, price, qty], k) => ({ id: `${d.ref.slice(-4)}_i${k + 1}`, name, price, qty })),
       crewIds: d.crew ?? [],
       total: 0,

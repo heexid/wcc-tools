@@ -23,19 +23,20 @@ import { ActionBar } from "@/components/ds/BottomSheet";
 import { EditorActions, HeaderDivider, useShellCrumb } from "@/components/shell/AppShell";
 import { useLeaveGuard, usePendingNav } from "@/components/shell/LeaveGuard";
 import { LIMITS, type InvoiceError } from "@/lib/booking/calc";
-import { bookingSchema, countErrors, emptyItem, itemSubtotal, maskAmount, maskQty, MSG, toBookingInput, type BookingFormValues } from "@/lib/booking/form";
+import { bookingSchema, countErrors, emptyBooking, emptyItem, itemSubtotal, maskAmount, maskQty, MSG, toBookingInput, type BookingFormValues } from "@/lib/booking/form";
 import { now } from "@/lib/clock";
 import { cancelBooking, loadCatalog, peekCatalog, saveBooking, saveBookingAndCreateInvoice, type BookingInput } from "@/lib/data/repo";
 import type { Catalog } from "@/lib/data/shared";
 import { withRetry } from "@/lib/data/retry";
 import { useIsAdmin } from "@/lib/role";
-import type { Crew, Invoice, Package } from "@/lib/data/types";
+import type { Crew, Invoice, Package, PaymentInstruction } from "@/lib/data/types";
 import { formatDate, formatDateTime, formatIDR, formatPhone, isoToLocalDate, normalizePhone, type ISODate } from "@/lib/format";
 import { CrewSelect, DateField, PackageSelect, TimeSelect } from "./FormPopovers";
 import { NewInvoiceModal, type InvoiceModalRequest } from "./InvoiceModal";
 import { CancelBookingDialog, CancelBookingSection } from "./CancelBooking";
 import { useInvoicePdf } from "@/components/pdf/useInvoicePdf";
-import { PaymentInstructionField, PaymentInstructionModal } from "./PaymentInstruction";
+import { PaymentInstructionPicker } from "./PaymentInstruction";
+import { usePaymentInstructionsSync } from "@/lib/data/payment-sync";
 import { setFlash } from "@/lib/flash";
 import { useRouter } from "next/navigation";
 
@@ -63,30 +64,46 @@ type Props = {
     totalPaid: number;
     /** P7: sent back with every save so a save over someone else's newer change is refused (conflict). */
     updatedAt: string;
+    /** The payment details the booking keeps and the library entry they came from (null = not in the library). */
+    payment: { id: string | null; snapshot: PaymentInstruction };
   };
 };
 
 const STATUS_LABEL: Record<BookingStatus, string> = { draft: "Draft", partially_paid: "Partially paid", paid: "Paid", canceled: "Canceled" };
 
-function useCatalog(): (Catalog & { refresh: () => void }) | null {
+type FormCatalog = Catalog & { refresh: () => Promise<Catalog | null>; paymentsFailed: boolean };
+
+function useCatalog(): FormCatalog | null {
   const [cat, setCat] = useState<Catalog | null>(() => peekCatalog());
-  // Packages and crew refresh; terms / payment are defaults read once when the form opens.
-  const refresh = useCallback(() => {
-    void withRetry(loadCatalog).then(
-      (next) => setCat((c) => (c ? { ...c, packages: next.packages, crew: next.crew } : next)),
-      (e) => console.error("Booking form: catalog unavailable", e),
-    );
-  }, []);
+  const [paymentsFailed, setPaymentsFailed] = useState(false);
+  // Packages, crew and payment instructions refresh; the terms are a default read once when the form opens.
+  const refresh = useCallback(
+    () =>
+      withRetry(loadCatalog).then(
+        (next) => {
+          setPaymentsFailed(false);
+          setCat((c) => (c ? { ...c, packages: next.packages, crew: next.crew, paymentInstructions: next.paymentInstructions } : next));
+          return next;
+        },
+        (e) => {
+          console.error("Booking form: catalog unavailable", e);
+          setPaymentsFailed(true);
+          return null;
+        },
+      ),
+    [],
+  );
   // Supabase: the first load (the mock's peekCatalog() is already filled, so nothing changes there).
   useEffect(() => {
-    if (!cat) refresh();
+    if (!cat) void refresh();
   }, [cat, refresh]);
   // Package lists refresh when the booking tab regains focus (PRD US-0 — the library opens in a new tab).
   useEffect(() => {
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, [refresh]);
-  return cat && { ...cat, refresh };
+  return cat && { ...cat, refresh, paymentsFailed };
 }
 
 /** Live booking summary (US-1: updates on every keystroke). */
@@ -372,10 +389,11 @@ export function BookingForm(props: Props) {
   );
 }
 
-function BookingFormReady({ date, initial, catalog }: Props & { catalog: Catalog & { refresh: () => void } }) {
+function BookingFormReady({ date, initial, catalog }: Props & { catalog: FormCatalog }) {
   const entering = useEntrance(); // module entrance cascade (motion.css)
-  const { packages, crew, terms, payment, refresh } = catalog;
-  const [paymentOpen, setPaymentOpen] = useState(false);
+  const { packages, crew, terms, paymentInstructions, refresh, paymentsFailed } = catalog;
+  // The payment details the saved booking keeps (lane K): what the card shows until another instruction is picked.
+  const [savedPayment, setSavedPayment] = useState(initial?.payment ?? null);
   const { navigate, setGuard } = useLeaveGuard();
   const [created] = useState(() => formatDateTime(initial?.createdAt ?? now().toISOString()));
   const today = isoToLocalDate(now().toISOString());
@@ -417,13 +435,22 @@ function BookingFormReady({ date, initial, catalog }: Props & { catalog: Catalog
 
   const form = useForm<BookingFormValues>({
     resolver: zodResolver(bookingSchema),
-    defaultValues: initial?.values ?? { clientName: "", clientPhone: "", bookingName: "", packageId: "", bookingDate: date ?? "", eventStart: "", location: "", notes: "", items: [], crewIds: [], terms, paymentInstruction: { ...payment } },
+    defaultValues: initial?.values ?? emptyBooking(terms, date),
     mode: "onSubmit",
     reValidateMode: "onChange",
   });
   const { register, control, handleSubmit, formState, setValue, trigger, reset } = form;
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
-  const [clientName, clientPhone, packageId, bookingName, items, bookingDate] = useWatch({ control, name: ["clientName", "clientPhone", "packageId", "bookingName", "items", "bookingDate"] });
+  const [clientName, clientPhone, packageId, bookingName, items, bookingDate, refreshPayment] = useWatch({ control, name: ["clientName", "clientPhone", "packageId", "bookingName", "items", "bookingDate", "refreshPayment"] });
+  // "Add payment instruction" opened the library in a new tab (K6): reload the list, and select the one created there (K7).
+  usePaymentInstructionsSync((msg) => {
+    void refresh().then((next) => {
+      if (msg.type !== "created" || !next?.paymentInstructions.some((p) => p.id === msg.id && p.isActive)) return;
+      setValue("paymentInstructionId", msg.id, { shouldDirty: true });
+      setValue("refreshPayment", false);
+      form.clearErrors("paymentInstructionId");
+    });
+  });
   const pkg = packages.find((p) => p.id === packageId);
   const pkgName = pkg?.name;
   // A saved booking keeps its package at the saved price while the package is unchanged (US-0, archived 38).
@@ -451,7 +478,7 @@ function BookingFormReady({ date, initial, catalog }: Props & { catalog: Catalog
     if (df.eventStart || df.location || df.notes) parts.push("event details");
     if (df.crewIds) parts.push("crew");
     if (df.terms) parts.push("terms");
-    if (df.paymentInstruction) parts.push("payment instruction");
+    if (df.paymentInstructionId || df.refreshPayment) parts.push("payment instruction");
     return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : (parts[0] ?? "");
   })();
   // Diff strip (07): what moved the total — package → Name, items updated, date moved to D.
@@ -517,9 +544,33 @@ function BookingFormReady({ date, initial, catalog }: Props & { catalog: Catalog
     total: b.total,
     totalPaid: b.totalPaid,
   });
+  // After a save: the booking now keeps what the server copied, and the form's baseline says so.
+  const savedValues = (values: BookingFormValues, b: { paymentInstruction: PaymentInstruction; paymentInstructionId: string | null }): BookingFormValues => {
+    setSavedPayment({ id: b.paymentInstructionId, snapshot: b.paymentInstruction });
+    return { ...values, paymentInstructionId: b.paymentInstructionId ?? "", paymentKept: true, refreshPayment: false };
+  };
+  // A pick that was turned Off while the form was open (E5): the server refuses it too; say so on the field first.
+  const offPick = (values: BookingFormValues) => {
+    const p = paymentInstructions.find((x) => x.id === values.paymentInstructionId);
+    const isNewPick = values.paymentInstructionId !== (savedPayment?.id ?? "");
+    if (!p || p.isActive || !isNewPick) return false;
+    form.setError("paymentInstructionId", { type: "server", message: MSG.paymentInactive });
+    setAttention(1);
+    scrollToFirstError();
+    return true;
+  };
+  const serverPaymentError = (errors: { paymentInstructionId?: string }) => {
+    if (!errors.paymentInstructionId) return false;
+    form.setError("paymentInstructionId", { type: "server", message: errors.paymentInstructionId === "inactive" ? MSG.paymentInactive : MSG.paymentRequired });
+    void refresh();
+    setAttention(1);
+    scrollToFirstError();
+    return true;
+  };
   const submitForm = handleSubmit(
     async (values) => {
       if (belowPaid) return;
+      if (offPick(values)) return;
       setAttention(0);
       setSavedFlash(false);
       setSaving(true);
@@ -527,13 +578,16 @@ function BookingFormReady({ date, initial, catalog }: Props & { catalog: Catalog
       setSaving(false);
       if (!res) return setToast("Couldn’t save the booking. Check your connection and try again.", "danger");
       if (!res.ok && res.errors.booking === "conflict") return setConflict(true);
-      if (!res.ok) return setToast("Couldn’t save the booking. Check the highlighted fields.", "danger");
+      if (!res.ok) {
+        serverPaymentError(res.errors);
+        return setToast("Couldn’t save the booking. Check the highlighted fields.", "danger");
+      }
       setSavedId(res.booking.id);
       setVersion(res.booking.updatedAt);
       setSaved((s) => ({ ...s, ...savedFrom(res.booking) }));
       setJustSaved(true);
       setSavedFlash(true);
-      reset(values); // the saved state is the new baseline (edit mode)
+      reset(savedValues(values, res.booking)); // the saved state is the new baseline (edit mode)
       setToast(res.booking.status === "draft" ? (editing ? "Changes saved" : "Booking saved as Draft") : "Changes saved"); // 2.2 / 2.3
       // Stay on the screen, now in edit mode (INTERACTIONS 2.2) — the URL follows without remounting.
       window.history.replaceState(null, "", `/bookings/${res.booking.id}/edit`);
@@ -555,8 +609,16 @@ function BookingFormReady({ date, initial, catalog }: Props & { catalog: Catalog
   };
   // Confirm in the invoice modal (3.6): save the booking if it's new or edited + create the invoice, one transaction.
   const onConfirmInvoice = async (req: InvoiceModalRequest) => {
-    setInvoiceUi((u) => ({ ...u, busy: true, rejected: null }));
     const values = form.getValues();
+    if (!savedId || dirty) {
+      // The invoice modal only opens on a valid-looking form; the payment pick is checked here as save would.
+      if (!(await trigger("paymentInstructionId")) || offPick(values)) {
+        setAttention(1);
+        scrollToFirstError();
+        return setInvoiceUi({ open: false, busy: false, failed: false, rejected: null });
+      }
+    }
+    setInvoiceUi((u) => ({ ...u, busy: true, rejected: null }));
     const bookingInput = !savedId || dirty ? withVersion(toBookingInput(values, savedId ?? undefined)) : null;
     // No unsaved edits: still send the version this screen shows, so the invoice isn't priced on a total changed elsewhere.
     const seen = !bookingInput && version ? { expectedUpdatedAt: version } : {};
@@ -570,6 +632,7 @@ function BookingFormReady({ date, initial, catalog }: Props & { catalog: Catalog
       if (res.error === "booking_invalid" || res.error === "not_found") {
         setInvoiceUi({ open: false, busy: false, failed: false, rejected: null });
         await trigger();
+        if (res.error === "booking_invalid" && serverPaymentError(res.errors)) return setToast("Couldn’t save the booking. Check the highlighted fields.", "danger");
         setAttention(countErrors(form.formState.errors));
         scrollToFirstError();
         return setToast("Couldn’t save the booking. Check the highlighted fields.", "danger");
@@ -581,7 +644,7 @@ function BookingFormReady({ date, initial, catalog }: Props & { catalog: Catalog
     setSaved({ ...savedFrom(res.booking), invoices: res.invoices });
     setFresh(res.invoice.id);
     setJustSaved(true);
-    reset(values);
+    reset(savedValues(values, res.booking));
     setInvoiceUi({ open: false, busy: false, failed: false, rejected: null });
     // 3.6 / B5: "Booking saved · INV-… added · …" (new), "Changes saved · …" (pending edits), "INV-… added · …".
     const prefix = !bookingInput ? "" : saved.invoices.length ? "Changes saved · " : "Booking saved · ";
@@ -718,8 +781,28 @@ function BookingFormReady({ date, initial, catalog }: Props & { catalog: Catalog
             <Divider />
             <section aria-labelledby="sec-others" className="flex flex-col gap-base">
               <SectionHeader id="sec-others" title="Others" />
-              {/* Payment instruction (lane I): prefilled with the studio account, edited in its modal, never empty. */}
-              <Controller control={control} name="paymentInstruction" render={({ field }) => <PaymentInstructionField value={field.value} onEdit={() => setPaymentOpen(true)} />} />
+              {/* Payment instruction (lane K): picked from the library; a new booking starts empty and must pick one. */}
+              <Controller
+                control={control}
+                name="paymentInstructionId"
+                render={({ field, fieldState }) => (
+                  <PaymentInstructionPicker
+                    selectedId={field.value}
+                    refresh={refreshPayment}
+                    saved={savedPayment}
+                    instructions={paymentInstructions}
+                    failed={paymentsFailed}
+                    error={fieldState.error?.message}
+                    onChange={(v) => {
+                      field.onChange(v);
+                      setValue("refreshPayment", false, { shouldDirty: true });
+                      form.clearErrors("paymentInstructionId");
+                    }}
+                    onUseLatest={() => setValue("refreshPayment", true, { shouldDirty: true })}
+                    onOpen={() => void refresh()}
+                  />
+                )}
+              />
               <Controller
                 control={control}
                 name="terms"
@@ -826,15 +909,6 @@ function BookingFormReady({ date, initial, catalog }: Props & { catalog: Catalog
         failed={invoiceUi.failed}
         rejected={invoiceUi.rejected}
         onConfirm={onConfirmInvoice}
-      />
-      <PaymentInstructionModal
-        open={paymentOpen}
-        value={form.getValues("paymentInstruction")}
-        onClose={() => setPaymentOpen(false)}
-        onSave={(v) => {
-          setValue("paymentInstruction", v, { shouldDirty: true });
-          setPaymentOpen(false);
-        }}
       />
       {pdf.dialog}
       <CancelBookingDialog

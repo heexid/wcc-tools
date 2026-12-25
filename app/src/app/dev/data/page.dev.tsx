@@ -36,7 +36,7 @@ export default function DataPage() {
         type="button"
         className="w-fit cursor-pointer rounded-control border border-border-default px-control py-micro text-ui-button"
         onClick={async () => {
-          await saveBooking({ clientName: "Test Client", clientPhone: "081211110000", packageId: "pkg_basic", bookingDate: "2026-11-20", items: [], crewIds: [], terms: "" });
+          await saveBooking({ clientName: "Test Client", clientPhone: "081211110000", packageId: "pkg_basic", paymentInstructionId: "pi_bca", bookingDate: "2026-11-20", items: [], crewIds: [], terms: "" });
           read();
         }}
       >

@@ -12,7 +12,8 @@ create temp table t (k text primary key, v text);
 grant all on t to authenticated;
 create function pg_temp.payload(extra jsonb default '{}') returns jsonb language sql as $$
   select jsonb_build_object('clientName', 'Event Client', 'clientPhone', '081234567890', 'packageId', '00000000-0000-4000-8000-00000000e001',
-                            'bookingDate', '2026-12-20', 'items', '[]'::jsonb, 'crewIds', '[]'::jsonb, 'terms', '') || extra
+                            'bookingDate', '2026-12-20', 'items', '[]'::jsonb, 'crewIds', '[]'::jsonb, 'terms', '',
+                            'paymentInstructionId', (select id from public.payment_instructions where receipt_name = 'Bank BCA' and is_active)) || extra
 $$;
 create function pg_temp.detail_of(p_sql text) returns jsonb language plpgsql as $$
 declare d text;

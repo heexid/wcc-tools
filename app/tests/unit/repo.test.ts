@@ -14,6 +14,7 @@ const newBooking = (over: Partial<BookingInput> = {}): BookingInput => ({
   clientName: "Sari Wulandari",
   clientPhone: "0812 3456 7890",
   packageId: "pkg_gold",
+  paymentInstructionId: "pi_bca",
   bookingDate: "2026-11-12",
   items: [
     { name: "Extra hour", price: 500_000, qty: 2 },

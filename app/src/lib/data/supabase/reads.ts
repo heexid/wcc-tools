@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/database.types";
 import type { BookingQuery, BookingRow, PackageRow } from "../repo";
+import type { PaymentInstructionRow } from "../types";
 import type * as Mock from "../repo";
 import { NetworkError } from "../shared";
 
@@ -22,6 +23,9 @@ export async function rpc<T>(sb: Sb, op: string, fn: string, args: Record<string
 
 export const listPackagesWith = (sb: Sb, q: { tab?: "active" | "archived"; search?: string } = {}) =>
   rpc<PackageRow[]>(sb, "listPackages", "list_packages", { p_tab: q.tab ?? null, p_search: q.search ?? null });
+
+export const listPaymentInstructionsWith = (sb: Sb, q: { tab?: "active" | "off"; search?: string } = {}) =>
+  rpc<PaymentInstructionRow[]>(sb, "listPaymentInstructions", "list_payment_instructions", { p_tab: q.tab ?? null, p_search: q.search ?? null });
 
 /** Packages + crew (every crew member incl. inactive, every package incl. archived). */
 export async function filterCatalogWith(sb: Sb): ReturnType<typeof Mock.loadFilterCatalog> {

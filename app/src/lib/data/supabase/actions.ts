@@ -210,6 +210,14 @@ export async function restorePackageAction(id: string) {
   return rpc<null>("restore_package", { p_id: id });
 }
 
+// ── Payment instructions library (migration 023) ────────────────────────────────────────────────
+export async function savePaymentInstructionAction(input: { id?: string; receiptName: string; accountNumber: string; accountName: string }) {
+  return rpc<unknown>("save_payment_instruction", { p: input });
+}
+export async function setPaymentInstructionActiveAction(id: string, active: boolean) {
+  return rpc<unknown>("set_payment_instruction_active", { p_id: id, p_active: active });
+}
+
 // ── Bookings + invoices (save_booking, create_invoice, cancel_booking — migration 002) ──────────
 export async function saveBookingAction(payload: Record<string, unknown>) {
   return rpc<unknown>("save_booking", { payload });

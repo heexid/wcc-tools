@@ -51,12 +51,13 @@ grant select on w to authenticated;
 -- B's data, through B's own admin.
 select pg_temp.be('00000000-0000-4000-8000-0000000018b1');
 create temp table bx as select (public.save_package('{"name":"Gold Package","price":7000,"summary":"B gold","description":""}') ->> 'id')::uuid as pkg;
-alter table bx add column crew uuid, add column bk uuid, add column bk2 uuid, add column inv uuid, add column pkg2 uuid;
+alter table bx add column crew uuid, add column bk uuid, add column bk2 uuid, add column inv uuid, add column pkg2 uuid, add column pi uuid;
+update bx set pi = (public.save_payment_instruction('{"receiptName":"Bank B","accountNumber":"9999999999","accountName":"Studio B"}') ->> 'id')::uuid;
 update bx set crew = (select id from public.crew where name = 'B Crew');
 update bx set bk = (public.save_booking(jsonb_build_object('clientName', 'B Client', 'clientPhone', '081234567890', 'packageId', pkg, 'bookingDate', '2026-11-20',
-  'items', '[{"name":"B item","price":100,"qty":1}]'::jsonb, 'crewIds', jsonb_build_array(crew), 'terms', '')) ->> 'id')::uuid;
+  'items', '[{"name":"B item","price":100,"qty":1}]'::jsonb, 'crewIds', jsonb_build_array(crew), 'terms', '', 'paymentInstructionId', pi)) ->> 'id')::uuid;
 update bx set inv = (public.create_invoice(bk, 'full') #>> '{invoice,id}')::uuid;
-update bx set bk2 = (public.save_booking(jsonb_build_object('clientName', 'B Draft', 'clientPhone', '081234567891', 'packageId', pkg, 'bookingDate', '2026-11-21', 'items', '[]'::jsonb, 'crewIds', '[]'::jsonb, 'terms', '')) ->> 'id')::uuid;
+update bx set bk2 = (public.save_booking(jsonb_build_object('clientName', 'B Draft', 'clientPhone', '081234567891', 'packageId', pkg, 'bookingDate', '2026-11-21', 'items', '[]'::jsonb, 'crewIds', '[]'::jsonb, 'terms', '', 'paymentInstructionId', pi)) ->> 'id')::uuid;
 update bx set pkg2 = (public.save_package('{"name":"B Old","price":1,"summary":"","description":""}') ->> 'id')::uuid;
 select public.archive_package(pkg2) from bx;
 select is((select payment_instruction ->> 'accountName' from public.bookings where id = bk), 'Studio B', 'B''s booking gets B''s bank account') from bx;
@@ -122,7 +123,8 @@ select ok(not exists (select 1 from jsonb_array_elements(public.list_packages(nu
 -- ─── 2–3 · Writes with the other workspace's ids ────────────────────────────────────────────────
 create function pg_temp.payload(p_id uuid, p_pkg uuid, p_crew uuid) returns jsonb language sql as $$
   select jsonb_strip_nulls(jsonb_build_object('id', p_id, 'clientName', 'Intruder', 'clientPhone', '081234567890', 'packageId', p_pkg, 'bookingDate', '2026-12-01',
-    'items', '[]'::jsonb, 'crewIds', case when p_crew is null then '[]'::jsonb else jsonb_build_array(p_crew) end, 'terms', '')) $$;
+    'items', '[]'::jsonb, 'crewIds', case when p_crew is null then '[]'::jsonb else jsonb_build_array(p_crew) end, 'terms', '',
+    'paymentInstructionId', (select id from public.payment_instructions where is_active order by created_at limit 1))) $$;
 select is(pg_temp.try(format('select public.save_booking(%L)', pg_temp.payload(bx.bk, ax.pkg, null))), 'not_found', 'save_booking: B''s booking') from ax, bx;
 select is(pg_temp.try(format('select public.save_booking(%L)', pg_temp.payload(null, bx.pkg, null))), 'booking_invalid', 'save_booking: B''s package') from bx;
 select is(pg_temp.try(format('select public.save_booking(%L)', pg_temp.payload(ax.open_bk, bx.pkg, null))), 'booking_invalid', 'save_booking: own booking, B''s package') from ax, bx;
@@ -257,7 +259,7 @@ select is((select array_agg(p.oid::regprocedure::text order by 1) from (select p
   (select array_agg(x order by x) from unnest(array[
     'accept_invite(text,text,text)', 'account_workspace(jsonb)', 'archive_package(uuid)', 'cancel_booking(uuid,text)', 'create_invoice(uuid,text,text,numeric,numeric)', 'current_workspace_id()',
     'email_available(text)', 'ensure_crew_entry(uuid)', 'get_settings()', 'handle_new_user()', 'handle_user_role_change()', 'invite_preview(text)', 'is_admin()', 'is_staff()', 'mark_password_changed()', 'my_profile()',
-    'profiles_sync_crew()', 'provision_login(uuid,text,text,text,text)', 'provision_workspace(jsonb)', 'restore_package(uuid)', 'save_booking(jsonb)', 'save_booking_and_create_invoice(jsonb,jsonb)', 'save_package(jsonb)',
+    'profiles_sync_crew()', 'provision_login(uuid,text,text,text,text)', 'provision_workspace(jsonb)', 'restore_package(uuid)', 'save_booking(jsonb)', 'save_booking_and_create_invoice(jsonb,jsonb)', 'save_package(jsonb)', 'save_payment_instruction(jsonb)', 'set_payment_instruction_active(uuid,boolean)',
     'update_business(jsonb)', 'update_default_payment(jsonb)', 'update_display_name(text)']) x), 'every SECURITY DEFINER function is on the reviewed list');
 select is((select coalesce(string_agg(p.oid::regprocedure::text, ', '), '') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')), '', 'none of them is callable signed out');
 select is((select coalesce(string_agg(p.oid::regprocedure::text, ', '), '') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ~* 'order by (s\.)?updated_at desc\s+limit 1'), '', 'nothing reads "the latest settings row"');

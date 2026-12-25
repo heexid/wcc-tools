@@ -15,7 +15,8 @@ create temp table t (k text primary key, v text);
 grant all on t to authenticated, anon;
 create function pg_temp.payload(p_name text default 'Rpc Client') returns jsonb language sql as $$
   select jsonb_build_object('clientName', p_name, 'clientPhone', '081234567890', 'packageId', '00000000-0000-4000-8000-00000000a001',
-                            'bookingDate', '2026-12-20', 'items', '[{"name":"Album","price":1000000,"qty":1}]'::jsonb, 'crewIds', '[]'::jsonb, 'terms', 'T&C')
+                            'bookingDate', '2026-12-20', 'items', '[{"name":"Album","price":1000000,"qty":1}]'::jsonb, 'crewIds', '[]'::jsonb, 'terms', 'T&C',
+                            'paymentInstructionId', (select id from public.payment_instructions where receipt_name = 'Bank BCA' and is_active))
 $$;
 
 -- ── Grants and roles ────────────────────────────────────────────────────────────────────────────

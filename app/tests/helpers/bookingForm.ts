@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 /** Fills the New booking form as Figma 03 shows it (Sari & Dimas, Gold, 3 items, 12 Nov, 3 crew). */
-export async function fillSari(page: Page, opts: { crew?: boolean; date?: boolean; pkg?: boolean } = {}) {
+export async function fillSari(page: Page, opts: { crew?: boolean; date?: boolean; pkg?: boolean; payment?: boolean } = {}) {
   const main = page.getByRole("main");
   await main.getByLabel("Client name").fill("Sari Wulandari");
   await main.getByLabel("Phone number").fill("081234567890");
@@ -32,6 +32,13 @@ export async function fillSari(page: Page, opts: { crew?: boolean; date?: boolea
     for (const n of ["Raka Pratama", "Dinda Ayu", "Nadia Putri"]) await dlg.getByRole("option", { name: new RegExp(n) }).getByRole("checkbox").check();
     await page.keyboard.press("Escape");
   }
+  if (opts.payment !== false) await pickPayment(page, "Bank BCA");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.locator("body").click({ position: { x: 5, y: 5 } }).catch(() => {});
+}
+
+/** Picks a payment instruction in the booking form's dropdown (lane K: a new booking starts without one). */
+export async function pickPayment(page: Page, name: string) {
+  await page.getByRole("main").getByRole("button", { name: /^Payment instruction \(required\)/ }).click();
+  await page.getByRole("dialog", { name: "Payment instructions" }).getByRole("option", { name: new RegExp(name) }).click();
 }

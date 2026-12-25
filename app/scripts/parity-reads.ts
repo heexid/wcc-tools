@@ -8,7 +8,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { seedDb } from "../src/lib/data/seed";
-import { computeKpis, filterBookings, listBookings, listPackages, type BookingQuery } from "../src/lib/data/repo";
+import { computeKpis, filterBookings, listBookings, listPackages, listPaymentInstructions, type BookingQuery } from "../src/lib/data/repo";
 import { invoicesOf } from "../src/lib/data/ledger";
 import type { Db } from "../src/lib/data/types";
 import { bootDb } from "./db-harness";
@@ -28,6 +28,7 @@ function mapRow(r: Row): Row {
   for (const [k, v] of Object.entries(r)) {
     if (OMIT.has(k)) continue;
     if (k === "id" || k === "packageId") out[k] = uuid(v as string);
+    else if (k === "paymentInstructionId") out[k] = v == null ? null : uuid(v as string);
     else if (k === "crewIds") out[k] = (v as string[]).map(uuid);
     else if (k === "items") out[k] = (v as Row[]).map((i) => ({ ...i, id: uuid(i.id as string) }));
     else out[k] = v;
@@ -170,6 +171,15 @@ async function main() {
       const want = (await listPackages({ tab, search })).map((p) => ({ ...p, id: uuid(p.id), legacyBookings: 0, bookings: db.bookings.filter((b) => b.packageId === p.id).length }));
       const got = await q<Row[]>(pg, "select public.list_packages($1, $2) as r", [tab ?? null, search ?? null]);
       check(`packages · tab=${tab ?? "all"} search=${JSON.stringify(search ?? "")}`, want, got);
+    }
+  }
+
+  // Payment instructions library (023): same filters, search (bank, number, name) and booking counts.
+  for (const tab of [undefined, "active", "off"] as const) {
+    for (const search of [undefined, "bank", " 1234 ", "budi"]) {
+      const want = (await listPaymentInstructions({ tab, search })).map((p) => ({ ...p, id: uuid(p.id) }));
+      const got = await q<Row[]>(pg, "select public.list_payment_instructions($1, $2) as r", [tab ?? null, search ?? null]);
+      check(`payment instructions · tab=${tab ?? "all"} search=${JSON.stringify(search ?? "")}`, want, got);
     }
   }
 

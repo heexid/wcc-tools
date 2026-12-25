@@ -36,7 +36,8 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000e1"}', true);
 select lives_ok($$ select public.save_booking(jsonb_build_object('clientName', 'Self Assign', 'clientPhone', '081234567890',
   'packageId', (select id from public.packages where is_active limit 1), 'bookingDate', '2026-12-20', 'items', '[]'::jsonb,
-  'crewIds', jsonb_build_array((select id from public.crew where user_id = auth.uid())), 'terms', '')) $$, 'an admin assigns themself');
+  'crewIds', jsonb_build_array((select id from public.crew where user_id = auth.uid())), 'terms', '',
+  'paymentInstructionId', (select id from public.payment_instructions where receipt_name = 'Bank BCA' and is_active))) $$, 'an admin assigns themself');
 select is(jsonb_array_length(public.list_bookings(jsonb_build_object('crewIds', jsonb_build_array((select id from public.crew where user_id = auth.uid())))) -> 'rows'), 1, 'the crew filter finds it');
 select throws_ok($$ update public.crew set name = 'x' where user_id = auth.uid() $$, '42501', null, 'crew entries are not writable from the API');
 reset role;

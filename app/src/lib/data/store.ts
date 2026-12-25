@@ -27,6 +27,15 @@ function fixtureFromUrl(): string | null {
   return new URLSearchParams(window.location.search).get("fixture");
 }
 
+// Another tab wrote (e.g. a payment instruction added from the booking form's "Add" link): read the shared copy again,
+// as the real backend would. A page pinned to ?fixture= keeps its own data.
+if (typeof window !== "undefined")
+  window.addEventListener("storage", (e) => {
+    if (e.key !== KEY || fixtureFromUrl()) return;
+    db = null;
+    invalidateAll();
+  });
+
 export function getDb(): Db {
   const wanted = fixtureFromUrl();
   if (db && (!wanted || db.fixture === wanted)) return db;

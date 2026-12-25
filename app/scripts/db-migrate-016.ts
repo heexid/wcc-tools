@@ -9,7 +9,8 @@ const TABLES = ["profiles", "crew", "packages", "bookings", "booking_items", "bo
 async function fingerprint(pg: PGlite) {
   const out: Record<string, unknown> = {};
   for (const t of TABLES)
-    out[t] = (await pg.query(`select count(*)::int n, md5(coalesce(string_agg((to_jsonb(x) - 'workspace_id')::text, '|' order by (to_jsonb(x) - 'workspace_id')::text), '')) h from public.${t} x`)).rows[0];
+    // workspace_id came with 016 itself; payment_instruction_id with 023 (it links every booking to its backfilled instruction).
+    out[t] = (await pg.query(`select count(*)::int n, md5(coalesce(string_agg((to_jsonb(x) - 'workspace_id' - 'payment_instruction_id')::text, '|' order by (to_jsonb(x) - 'workspace_id' - 'payment_instruction_id')::text), '')) h from public.${t} x`)).rows[0];
   out.accounts = (await pg.query("select id, email, raw_app_meta_data - 'workspace_id' as meta from auth.users order by id")).rows;
   out.hashes = (await pg.query("select string_agg(snapshot_hash, ',' order by id) h from public.invoices")).rows[0];
   return out;

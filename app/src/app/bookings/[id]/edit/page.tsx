@@ -50,6 +50,7 @@ function EditBooking({ id }: { id: string }) {
               total: b.total,
               totalPaid: b.totalPaid,
               updatedAt: b.updatedAt,
+              payment: { id: b.paymentInstructionId, snapshot: b.paymentInstruction },
             }
           : "missing",
       });

@@ -14,6 +14,7 @@ const input = (over: Partial<repo.BookingInput> = {}): repo.BookingInput => ({
   clientName: "Sari Wulandari",
   clientPhone: "0812 3456 7890",
   packageId: "pkg_gold",
+  paymentInstructionId: "pi_bca",
   bookingDate: "2026-11-12",
   items: [],
   crewIds: [],
@@ -55,7 +56,7 @@ describe("event details", () => {
   });
 
   it("form model: empty → null start, edit round-trip, schema limits", () => {
-    const empty = emptyBooking("", null, getDb().settings.defaultPayment);
+    const empty = emptyBooking("", null);
     expect(toBookingInput(empty)).toMatchObject({ eventStart: null, location: "", notes: "" });
     const v = bookingToValues({ ...getDb().bookings.find((x) => x.ref === "BK-2026-0142")! }, (p) => p);
     expect(v.eventStart).toBe("08:00");

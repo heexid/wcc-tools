@@ -6,17 +6,17 @@ import type { InvoiceError } from "@/lib/booking/calc";
 import { isoToLocalDate, addDays, type ISODate } from "@/lib/format";
 import { now } from "@/lib/clock";
 import { isAuthCookie, supabaseBrowser } from "@/lib/supabase/browser";
-import type { BookingErrors, BookingInput, BookingQuery, BookingRow, BookingDetail, InvoiceInput, PackageErrors, PackageInput, PackageRow } from "../repo";
+import type { BookingErrors, BookingInput, BookingQuery, BookingRow, BookingDetail, InvoiceInput, PackageErrors, PackageInput, PackageRow, PaymentInstructionErrors } from "../repo";
 import type * as Mock from "../repo";
 import { accountIdFromCookies } from "@/lib/supabase/cookie";
 import { announceAccountChange, expectAccountChange } from "../account-watch";
 import { invalidateAll, setCacheScope } from "../cache";
 import { NetworkError, PROFILE_CHANGED, type Catalog } from "../shared";
 import { sha256, stableStringify } from "../sha256";
-import type { Business, Crew, Invoice, InvoiceSnapshot, PaymentInstruction, Person, Profile } from "../types";
+import type { Business, Crew, Invoice, InvoiceSnapshot, PaymentInstruction, PaymentInstructionRow, Person, Profile } from "../types";
 import * as act from "./actions";
 import * as setup from "./setup-actions";
-import { countBookingsWith, filterCatalogWith, getKpisWith, listAllBookingsWith, listPackagesWith, rpc } from "./reads";
+import { countBookingsWith, filterCatalogWith, getKpisWith, listAllBookingsWith, listPackagesWith, listPaymentInstructionsWith, rpc } from "./reads";
 
 export { NetworkError, newPasswordRules, nextInvoiceTypes, passwordRules } from "../shared";
 export type * from "../repo";
@@ -110,20 +110,21 @@ export const peekProfile: typeof Mock.peekProfile = () => {
   return profile;
 };
 
-/** No cache: the form must read the current workspace defaults (terms, payment) every time it opens. */
+/** No cache: the form must read the current terms and payment instructions every time it opens. */
 export const peekCatalog: typeof Mock.peekCatalog = () => null;
 export const loadCatalog: typeof Mock.loadCatalog = async () => {
-  const [packages, crewRes, settings] = await Promise.all([
+  const [packages, crewRes, settings, paymentInstructions] = await Promise.all([
     listPackages({}),
     supabaseBrowser().from("crew").select("id, name, role, is_active, user_id").order("created_at").order("id"),
     getSettings(),
+    listPaymentInstructions({}),
   ]);
   if (crewRes.error) throw new NetworkError("loadCatalog");
   return {
     packages: packages.map(({ bookings: _b, ...p }) => p),
     crew: crewRes.data.map((c) => ({ id: c.id, name: c.name, role: c.role, isActive: c.is_active, userId: c.user_id })),
     terms: settings.defaultTerms,
-    payment: settings.defaultPayment,
+    paymentInstructions,
   } satisfies Catalog;
 };
 
@@ -200,6 +201,28 @@ export const saveDefaultPayment: typeof Mock.saveDefaultPayment = async (p) => {
   if (r.ok) return { ok: true as const, payment: r.data };
   if ("errors" in r) return { ok: false as const, errors: r.errors };
   throw new NetworkError("saveDefaultPayment");
+};
+
+// ── Payment instructions (migration 023) ────────────────────────────────────────────────────────
+export const listPaymentInstructions: typeof Mock.listPaymentInstructions = (q = {}) => listPaymentInstructionsWith(supabaseBrowser(), q);
+
+export const savePaymentInstruction: typeof Mock.savePaymentInstruction = async (a) => {
+  const r = await settled("savePaymentInstruction", act.savePaymentInstructionAction(a));
+  if (r.ok) {
+    const { updatedBookings, ...instruction } = r.data as PaymentInstructionRow & { updatedBookings: number };
+    return { ok: true as const, instruction, updatedBookings };
+  }
+  if ("code" in r && r.code === "payment_invalid") return { ok: false as const, errors: detailJson<PaymentInstructionErrors>(r.details) };
+  if ("code" in r && r.code === "not_found") throw new Error("not_found");
+  throw new NetworkError("savePaymentInstruction");
+};
+
+export const setPaymentInstructionActive: typeof Mock.setPaymentInstructionActive = async (id, active) => {
+  const r = await settled("savePaymentInstruction", act.setPaymentInstructionActiveAction(id, active));
+  if (r.ok) return { ok: true as const, instruction: r.data as PaymentInstructionRow };
+  if ("code" in r && r.code === "duplicate") return { ok: false as const, error: "duplicate" as const };
+  if ("code" in r && r.code === "not_found") throw new Error("not_found");
+  throw new NetworkError("savePaymentInstruction");
 };
 
 // ── Packages ────────────────────────────────────────────────────────────────────────────────────

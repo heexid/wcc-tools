@@ -45,7 +45,7 @@ function addPackage(id: string, price: number, active = true) {
   getDb().packages.push({ id, name: id, price, summary: "", description: "", isActive: active, archivedAt: active ? null : "2026-01-01", updatedAt: "2026-01-01", legacyBookings: 0 });
 }
 const bookingBase = (packageId: string, items: [number, number][]): BookingInput => ({
-  clientName: "Parity Client", clientPhone: "081234567890", packageId, bookingDate: "2026-12-05",
+  clientName: "Parity Client", clientPhone: "081234567890", packageId, paymentInstructionId: "pi_bca", bookingDate: "2026-12-05",
   items: lines(items), crewIds: [], terms: "",
 });
 
@@ -83,7 +83,7 @@ describe("PG3 invoice vectors", () => {
 // ── Booking vectors (mock repo only: calc.ts has no booking validation) ─────────────────────────
 type BookingCase = {
   name: string;
-  existing?: { input: Record<string, unknown>; invoices?: Req[]; cancel?: boolean; archive?: string; reprice?: Record<string, number> };
+  existing?: { input: Record<string, unknown>; invoices?: Req[]; cancel?: boolean; archive?: string; reprice?: Record<string, number>; paymentOff?: string };
   input: Record<string, unknown>;
   expect: { errors?: Record<string, unknown>; booking?: Record<string, unknown> };
 };
@@ -104,7 +104,7 @@ function toInput(fields: Record<string, unknown>, id?: string, current?: string)
     eventStart: v.eventStart as string | null | undefined,
     location: v.location as string | undefined,
     notes: v.notes as string | undefined,
-    paymentInstruction: v.paymentInstruction as BookingInput["paymentInstruction"],
+    paymentInstructionId: (v.paymentKey as string | null) ?? null,
     expectedUpdatedAt: v.expectedUpdatedAt === "$current" ? current : v.expectedUpdatedAt === "$stale" ? STALE : undefined,
   };
 }
@@ -113,6 +113,8 @@ describe("PG3 booking vectors", () => {
   for (const c of bookingVectors.cases as BookingCase[]) {
     it(`repo · ${c.name}`, async () => {
       for (const p of bookingVectors.packages) addPackage(p.key, p.price, p.active);
+      for (const p of bookingVectors.paymentInstructions)
+        getDb().paymentInstructions.push({ id: p.key, receiptName: p.receiptName, accountNumber: p.accountNumber, accountName: p.accountName, isActive: p.active, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01" });
       for (const k of bookingVectors.crew) getDb().crew.push({ id: k, name: k, role: "", isActive: true });
       let id: string | undefined;
       let current: string | undefined;
@@ -127,6 +129,7 @@ describe("PG3 booking vectors", () => {
         if (c.existing.cancel) await cancelBooking(id, "");
         for (const [key, price] of Object.entries(c.existing.reprice ?? {})) getDb().packages.find((p) => p.id === key)!.price = price;
         if (c.existing.archive) Object.assign(getDb().packages.find((p) => p.id === c.existing!.archive)!, { isActive: false, archivedAt: "2026-01-02" });
+        if (c.existing.paymentOff) getDb().paymentInstructions.find((p) => p.id === c.existing!.paymentOff)!.isActive = false;
       }
       if (id) current = getDb().bookings.find((b) => b.id === id)!.updatedAt;
       const r = await saveBooking(toInput(c.input, id, current));

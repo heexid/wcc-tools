@@ -10,6 +10,7 @@ select jsonb_build_object(
   'accounts', (select coalesce(jsonb_agg(to_jsonb(p) || jsonb_build_object('email', u.email) order by p.created_at), '[]') from public.profiles p join auth.users u on u.id = p.id where p.workspace_id = w.id),
   'crew', (select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at, x.id), '[]') from public.crew x where x.workspace_id = w.id),
   'packages', (select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at, x.id), '[]') from public.packages x where x.workspace_id = w.id),
+  'paymentInstructions', (select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at, x.id), '[]') from public.payment_instructions x where x.workspace_id = w.id),
   'bookings', (select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at, x.id), '[]') from public.bookings x where x.workspace_id = w.id),
   'bookingItems', (select coalesce(jsonb_agg(to_jsonb(x) order by x.booking_id, x.position, x.id), '[]') from public.booking_items x where x.workspace_id = w.id),
   'bookingCrew', (select coalesce(jsonb_agg(to_jsonb(x) order by x.booking_id, x.position, x.crew_id), '[]') from public.booking_crew x where x.workspace_id = w.id),

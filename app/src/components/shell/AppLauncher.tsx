@@ -16,12 +16,13 @@ import { useLeaveGuard } from "./LeaveGuard";
 // radius card. Current: surface/accent + 2px border/accent + Shadow/Card · Available: surface/default + 1px
 // border/default + Shadow/Card · Hover: surface/subtle + 1px accent/primary · Locked: surface/header, no stroke.
 
-export type ModuleId = "booking" | "packages" | "crew";
+export type ModuleId = "booking" | "packages" | "crew" | "payments";
 
 const TILES: readonly { id: ModuleId | "bookmark"; label: string; href: string | null; art: string; name?: string }[] = [
   { id: "booking" as const, label: "Booking", href: "/bookings", art: "bookings" },
   { id: "packages" as const, label: "Package Lib", href: "/packages", art: "package-lib" },
   { id: "crew" as const, label: "Crew", href: "/crew", art: "crew" },
+  { id: "payments" as const, label: "Payments", href: "/payment-instructions", art: "payments" },
   { id: "bookmark" as const, label: "Coming Soon", href: null, art: "lock", name: "Bookmark — coming soon" },
 ];
 
