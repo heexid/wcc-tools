@@ -178,8 +178,8 @@ Legend: ⬜ to do · 🟡 in progress · ✅ done · ⏸ blocked
 
 | ID | Task | Status |
 |---|---|---|
-| C1 | Branch `payment-instructions` → PR (main is protected) | ⬜ |
-| C2 | CI green + review fixes | ⬜ |
-| C3 | Manual dump of live DB → apply the migration on live → verify backfill counts | ⬜ |
+| C1 | Branch `payment-instructions` → PR (main is protected) | ✅ PR #39 |
+| C2 | CI green + review fixes | ✅ (fix: the backfill no longer bumps booking versions) |
+| C3 | Manual dump of live DB → apply the migration on live → verify backfill counts | 🟡 dump + rollback in ~/wcc-tools-backups/2026-12-25-before-023; waiting for the go to run on live |
 | C4 | Merge (by the user) → deploy check on live: new booking, add in a new tab, old bookings render, PDFs unchanged | ⬜ |
 | C5 | Later: drop `workspace_settings.default_payment` (separate migration) | ⬜ |
