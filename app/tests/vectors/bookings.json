@@ -1,5 +1,5 @@
 {
-  "$comment": "PG3 parity vectors for save_booking (PRODUCTION-PLAN P2): validateBookingInput + saveBookingTx, PRD §2.4 rules 2, 9, 10, 12, 13. Packages are created per case by `key`. `existing` is saved first (and may get invoices / a cancel / a package re-price); then `input` is saved — as an edit of `existing` when present. `expect.errors` must equal the BookingErrors object exactly; `expect.booking` lists fields of the saved row. `expectedUpdatedAt` tokens: \"$current\" = the existing booking's updatedAt, \"$stale\" = an older one (P7 optimistic concurrency).",
+  "$comment": "PG3 parity vectors for save_booking (PRODUCTION-PLAN P2): validateBookingInput + saveBookingTx, PRD §2.4 rules 2, 9, 10, 12, 13. Packages are created per case by `key`. `existing` is saved first (and may get invoices / a cancel / a package re-price); then `input` is saved — as an edit of `existing` when present. `expect.errors` must equal the BookingErrors object exactly; `expect.booking` lists fields of the saved row. `expectedUpdatedAt` tokens: \"$current\" = the existing booking's updatedAt, \"$stale\" = an older one (P7 optimistic concurrency). Payment instructions are created per case by `key` too; `paymentKey` picks one (null = none), `existing.paymentOff` turns one Off after the existing booking is saved.",
   "base": {
     "clientName": "Sari Wulandari",
     "clientPhone": "0812-3456-7890",
@@ -8,7 +8,8 @@
     "bookingDate": "2026-12-05",
     "items": [],
     "crewKeys": [],
-    "terms": "Remaining balance is due H-3."
+    "terms": "Remaining balance is due H-3.",
+    "paymentKey": "main"
   },
   "packages": [
     {
@@ -24,6 +25,29 @@
     {
       "key": "classic",
       "price": 8000000,
+      "active": false
+    }
+  ],
+  "paymentInstructions": [
+    {
+      "key": "main",
+      "receiptName": "Bank Parity",
+      "accountNumber": "5551234567",
+      "accountName": "Parity Studio",
+      "active": true
+    },
+    {
+      "key": "second",
+      "receiptName": "Bank Kedua",
+      "accountNumber": "5559876543",
+      "accountName": "Parity Owner",
+      "active": true
+    },
+    {
+      "key": "old",
+      "receiptName": "Bank Lama",
+      "accountNumber": "5550000001",
+      "accountName": "Parity Studio",
       "active": false
     }
   ],
@@ -208,40 +232,6 @@
       "expect": {
         "errors": {
           "terms": "too_long"
-        }
-      }
-    },
-    {
-      "name": "payment instruction with letters in the account → invalid",
-      "input": {
-        "paymentInstruction": {
-          "receiptName": "Bank BCA",
-          "accountNumber": "12ab5",
-          "accountName": "Studio"
-        }
-      },
-      "expect": {
-        "errors": {
-          "paymentInstruction": "invalid"
-        }
-      }
-    },
-    {
-      "name": "custom payment instruction is stored trimmed",
-      "input": {
-        "paymentInstruction": {
-          "receiptName": " Bank Mandiri ",
-          "accountNumber": "99887766",
-          "accountName": " Sari "
-        }
-      },
-      "expect": {
-        "booking": {
-          "paymentInstruction": {
-            "receiptName": "Bank Mandiri",
-            "accountNumber": "99887766",
-            "accountName": "Sari"
-          }
         }
       }
     },
@@ -564,6 +554,84 @@
       "expect": {
         "errors": {
           "notes": "too_long"
+        }
+      }
+    },
+    {
+      "name": "new booking without a payment instruction → required",
+      "input": {
+        "paymentKey": null
+      },
+      "expect": {
+        "errors": {
+          "paymentInstructionId": "required"
+        }
+      }
+    },
+    {
+      "name": "a payment instruction that is Off can't be picked → inactive",
+      "input": {
+        "paymentKey": "old"
+      },
+      "expect": {
+        "errors": {
+          "paymentInstructionId": "inactive"
+        }
+      }
+    },
+    {
+      "name": "the payment details are copied from the library",
+      "input": {
+        "paymentKey": "second"
+      },
+      "expect": {
+        "booking": {
+          "paymentInstruction": {
+            "receiptName": "Bank Kedua",
+            "accountNumber": "5559876543",
+            "accountName": "Parity Owner"
+          }
+        }
+      }
+    },
+    {
+      "name": "an edit keeps a payment instruction turned Off since",
+      "existing": {
+        "input": {
+          "paymentKey": "second"
+        },
+        "paymentOff": "second"
+      },
+      "input": {
+        "paymentKey": "second"
+      },
+      "expect": {
+        "booking": {
+          "paymentInstruction": {
+            "receiptName": "Bank Kedua",
+            "accountNumber": "5559876543",
+            "accountName": "Parity Owner"
+          }
+        }
+      }
+    },
+    {
+      "name": "an edit without a pick keeps the booking's payment details",
+      "existing": {
+        "input": {
+          "paymentKey": "second"
+        }
+      },
+      "input": {
+        "paymentKey": null
+      },
+      "expect": {
+        "booking": {
+          "paymentInstruction": {
+            "receiptName": "Bank Kedua",
+            "accountNumber": "5559876543",
+            "accountName": "Parity Owner"
+          }
         }
       }
     }

@@ -5,8 +5,11 @@ select plan(6);
 insert into auth.users (id, email, raw_app_meta_data) values ('00000000-0000-4000-8000-0000000000e9', 'p8@bs-moment.test', test_only.meta('{"role":"admin"}'));
 create temp table before as select id, snapshot, snapshot_hash from public.invoices;
 
+create temp table pi as select id from public.payment_instructions where receipt_name = 'Bank BCA';
+grant select on pi to authenticated;
+update public.payment_instructions set receipt_name = 'Bank Mandiri', account_number = '9988776655', account_name = 'bs.moment New'
+ where id = (select id from pi);
 update public.workspace_settings set
-  default_payment = '{"receiptName":"Bank Mandiri","accountNumber":"9988776655","accountName":"bs.moment New"}',
   default_terms = 'New terms from P8.',
   business_name = 'Studio Baru';
 
@@ -18,9 +21,9 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000e9"}', true);
 create temp table nb as select (public.save_booking(jsonb_build_object(
   'clientName', 'P8 Client', 'clientPhone', '081234567890', 'bookingDate', '2026-12-30', 'items', '[]'::jsonb, 'crewIds', '[]'::jsonb, 'terms', '',
-  'packageId', (select id from public.packages where name = 'Silver Package'))) ->> 'id')::uuid as id;
+  'packageId', (select id from public.packages where name = 'Silver Package'), 'paymentInstructionId', (select id from pi))) ->> 'id')::uuid as id;
 grant select on nb to authenticated;
-select is((select payment_instruction ->> 'receiptName' from public.bookings where id = (select id from nb)), 'Bank Mandiri', 'a new booking gets the new default payment instruction');
+select is((select payment_instruction ->> 'receiptName' from public.bookings where id = (select id from nb)), 'Bank Mandiri', 'a new booking gets the instruction''s new details');
 create temp table ni as select public.create_invoice((select id from nb), 'full') as r;
 reset role;
 select is((select r #>> '{invoice,snapshot,booking,paymentInstruction,accountNumber}' from ni), '9988776655', 'its invoice snapshot freezes the new bank details');

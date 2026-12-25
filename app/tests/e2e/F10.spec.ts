@@ -122,14 +122,14 @@ test("validation: Save with missing fields → inline errors, “n fields need a
   await open(page);
   await main(page).getByLabel("Phone number").fill("0812 345");
   await page.getByRole("button", { name: "Save booking" }).click();
-  await expect(page.getByText("4 fields need attention")).toBeVisible(); // name, phone, package, date
+  await expect(page.getByText("5 fields need attention")).toBeVisible(); // name, phone, package, date, payment instruction
   await expect(main(page).getByText("Client name is required")).toBeVisible();
   await expect(main(page).getByText("Enter a valid Indonesian number, e.g. +62 812-3456-7890")).toBeVisible();
   await expect(main(page).getByText("Select a package", { exact: true }).last()).toBeVisible();
   await expect(main(page).getByText("Pick a booking date")).toBeVisible();
   await expect(main(page).getByLabel("Client name")).toBeFocused();
   await main(page).getByLabel("Client name").fill("Sari Wulandari");
-  await expect(page.getByText("3 fields need attention")).toBeVisible();
+  await expect(page.getByText("4 fields need attention")).toBeVisible();
 });
 
 test("items: add, live subtotal + summary, Rp mask, qty 1–999, remove without confirm (2.8)", async ({ page }) => {

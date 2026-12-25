@@ -76,7 +76,7 @@ async function deleteCheck(pg: PGlite, run: Run) {
   const r9b = await run(9, { v_slug: "studio-x", v_confirm: "studio-x" });
   check("block 9 deletes the workspace's logins", r9b === "ok" && (await one(pg, "select count(*)::int from auth.users where email in ('admin@x.test', 'crew@x.test')")) === 0, r9b);
   check("block 9 leaves other logins", (await one(pg, "select count(*)::int from auth.users where email = 'second@x.test'")) === 1);
-  check("block 9 turns the guards back on", (await one(pg, "select count(*)::int from pg_trigger where tgname in ('invoices_append_only', 'bookings_no_delete', 'booking_items_recompute') and tgenabled = 'O'")) === 3);
+  check("block 9 turns the guards back on", (await one(pg, "select count(*)::int from pg_trigger where tgname in ('invoices_append_only', 'bookings_no_delete', 'booking_items_recompute', 'payment_instructions_no_delete') and tgenabled = 'O'")) === 4);
   check("block 9 had data to delete", mainBefore > 0);
 }
 
@@ -91,7 +91,7 @@ async function exportCheck(pg: PGlite) {
   check("export is read only", !/\b(insert|update|delete|alter|drop|truncate|create)\b/i.test(sql.replace(/--.*$/gm, "")));
   const of = async (slug: string) => (await pg.query<{ export: Record<string, unknown> }>(sql.replace("'my-studio'", `'${slug}'`))).rows[0].export as Record<string, unknown[]> & { workspace: { id: string } };
   const a = await of("main"), b = await of("export-b");
-  for (const [k, t] of [["crew", "crew"], ["packages", "packages"], ["bookings", "bookings"], ["bookingItems", "booking_items"], ["bookingCrew", "booking_crew"], ["invoices", "invoices"], ["bookingCounters", "booking_counters"], ["invoiceCounters", "invoice_counters"]] as const)
+  for (const [k, t] of [["crew", "crew"], ["packages", "packages"], ["paymentInstructions", "payment_instructions"], ["bookings", "bookings"], ["bookingItems", "booking_items"], ["bookingCrew", "booking_crew"], ["invoices", "invoices"], ["bookingCounters", "booking_counters"], ["invoiceCounters", "invoice_counters"]] as const)
     check(`export has every row: ${t}`, a[k].length === (await one(pg, `select count(*)::int from public.${t} x join public.workspaces w on w.id = x.workspace_id where w.slug = 'main'`)), a[k].length);
   check("export of A names nothing of B", !JSON.stringify(a).includes(b.workspace.id) && !JSON.stringify(a).includes("B only"));
   check("export of B names nothing of A", !JSON.stringify(b).includes(a.workspace.id) && b.bookings.length === 0 && b.packages.length === 1 && b.files.length === 1, b);

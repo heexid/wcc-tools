@@ -4,8 +4,6 @@
 import { z } from "zod";
 import { EVENT_START_RE, LIMITS } from "@/lib/booking/calc";
 import type { BookingInput } from "@/lib/data/repo";
-import type { PaymentInstruction } from "@/lib/data/types";
-import { validatePayment } from "./payment";
 import { normalizePhone, type ISODate } from "@/lib/format";
 
 export const MSG = {
@@ -14,6 +12,8 @@ export const MSG = {
   phoneRequired: "Phone number is required",
   phoneInvalid: "Enter a valid Indonesian number, e.g. +62 812-3456-7890",
   packageRequired: "Select a package",
+  paymentRequired: "Choose a payment instruction",
+  paymentInactive: "This payment instruction was turned Off. Choose another.",
   dateRequired: "Pick a booking date",
   itemName: "Enter an item name",
   itemPrice: "Enter a price",
@@ -55,10 +55,13 @@ export const bookingSchema = z.object({
   items: z.array(itemSchema),
   crewIds: z.array(z.string()),
   terms: z.string().max(LIMITS.termsMax, MSG.termsMax),
-  // Edited in its own modal (lane I), which validates each field; here it only has to stay complete.
-  paymentInstruction: z
-    .object({ receiptName: z.string(), accountNumber: z.string(), accountName: z.string() })
-    .refine((p) => !Object.keys(validatePayment(p)).length, "Complete the payment instruction"),
+  // Picked from the payment instructions library (023). A new booking must pick one; an edit may keep the details it
+  // has (paymentKept), including ones from before the library. refreshPayment = "Use latest" (copy the library again).
+  paymentInstructionId: z.string(),
+  paymentKept: z.boolean(),
+  refreshPayment: z.boolean(),
+}).superRefine((v, ctx) => {
+  if (!v.paymentInstructionId && !v.paymentKept) ctx.addIssue({ code: "custom", path: ["paymentInstructionId"], message: MSG.paymentRequired });
 });
 
 export type BookingFormValues = z.input<typeof bookingSchema>;
@@ -66,8 +69,9 @@ export type BookingItemValues = BookingFormValues["items"][number];
 
 export const emptyItem = (): BookingItemValues => ({ name: "", price: "", qty: "1" });
 
-export function emptyBooking(terms: string, date: string | null, paymentInstruction: PaymentInstruction): BookingFormValues {
-  return { clientName: "", clientPhone: "", bookingName: "", packageId: "", bookingDate: date ?? "", eventStart: "", location: "", notes: "", items: [], crewIds: [], terms, paymentInstruction: { ...paymentInstruction } };
+/** A new booking: no payment instruction until one is picked (decision D1 — no default). */
+export function emptyBooking(terms: string, date: string | null): BookingFormValues {
+  return { clientName: "", clientPhone: "", bookingName: "", packageId: "", bookingDate: date ?? "", eventStart: "", location: "", notes: "", items: [], crewIds: [], terms, paymentInstructionId: "", paymentKept: false, refreshPayment: false };
 }
 
 /** Rp-free integer from a masked price ("1.500.000" → 1500000); "" → null. */
@@ -92,7 +96,9 @@ export function toBookingInput(v: BookingFormValues, id?: string): BookingInput 
     items: v.items.map((i) => ({ name: i.name, price: parseAmount(i.price), qty: parseAmount(i.qty) })),
     crewIds: v.crewIds,
     terms: v.terms,
-    paymentInstruction: { ...v.paymentInstruction },
+    // Kept details with no new pick: send no id, the booking keeps its own.
+    paymentInstructionId: v.paymentInstructionId || null,
+    ...(v.refreshPayment ? { refreshPayment: true } : {}),
   };
 }
 
@@ -112,7 +118,7 @@ export function countErrors(errors: object): number {
 }
 
 /** Saved booking → form values (edit mode). */
-export function bookingToValues(b: { clientName: string; clientPhone: string; bookingName: string; packageId: string; bookingDate: string; eventStart: string | null; location: string; notes: string; items: { name: string; price: number; qty: number }[]; crewIds: string[]; terms: string; paymentInstruction: PaymentInstruction }, phone: (e164: string) => string): BookingFormValues {
+export function bookingToValues(b: { clientName: string; clientPhone: string; bookingName: string; packageId: string; bookingDate: string; eventStart: string | null; location: string; notes: string; items: { name: string; price: number; qty: number }[]; crewIds: string[]; terms: string; paymentInstructionId: string | null }, phone: (e164: string) => string): BookingFormValues {
   return {
     clientName: b.clientName,
     clientPhone: phone(b.clientPhone),
@@ -125,6 +131,8 @@ export function bookingToValues(b: { clientName: string; clientPhone: string; bo
     items: b.items.map((i) => ({ name: i.name, price: maskAmount(String(i.price)), qty: String(i.qty) })),
     crewIds: b.crewIds,
     terms: b.terms,
-    paymentInstruction: { ...b.paymentInstruction },
+    paymentInstructionId: b.paymentInstructionId ?? "",
+    paymentKept: true,
+    refreshPayment: false,
   };
 }

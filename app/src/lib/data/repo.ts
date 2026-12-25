@@ -12,7 +12,7 @@ import { buildInvoice, invoicesOf, nextNumber, recompute } from "./ledger";
 import { NetworkError, newPasswordRules, passwordRules, type Catalog } from "./shared";
 import { getDb, transaction } from "./store";
 import { invalidateAll } from "./cache";
-import type { Booking, BookingStatus, Business, Crew, Db, Invoice, Package, PaymentInstruction, Person, Profile } from "./types";
+import type { Booking, BookingStatus, Business, Crew, Db, Invoice, Package, PaymentInstruction, PaymentInstructionItem, PaymentInstructionRow, Person, Profile } from "./types";
 import { CREW_LOGINS } from "./seed";
 import { cleanEmail, demoEnds, firstName, validateSetup, type SetupInput } from "@/lib/setup/rules";
 
@@ -20,7 +20,7 @@ import { cleanEmail, demoEnds, firstName, validateSetup, type SetupInput } from 
 // Compile-time flag (next.config.ts sets it). Kept as a per-module const on purpose: Next inlines the
 // literal and the bundler drops the guarded branch; an imported flag is not folded across modules.
 const DEV_TOOLS = process.env.NEXT_PUBLIC_DEV_TOOLS === "1";
-type Op = "savePackage" | "saveBooking" | "createInvoice" | "cancelBooking" | "generatePdf" | "login" | "updateProfile" | "updateBusiness" | "changePassword" | "requestPasswordReset" | "resetPassword" | "checkEmail" | "createWorkspace" | "acceptInvite" | "saveDefaultPayment";
+type Op = "savePackage" | "saveBooking" | "createInvoice" | "cancelBooking" | "generatePdf" | "login" | "updateProfile" | "updateBusiness" | "changePassword" | "requestPasswordReset" | "resetPassword" | "checkEmail" | "createWorkspace" | "acceptInvite" | "saveDefaultPayment" | "savePaymentInstruction";
 const failing = new Set<Op>();
 let latencyMs = DEV_TOOLS ? Number(process.env.NEXT_PUBLIC_LATENCY ?? 0) : 0;
 /** Next call of `op` throws a NetworkError (Package 06, Bookings 23 / 37). */
@@ -100,7 +100,7 @@ export async function getProfile(): Promise<Profile> {
 /** Booking form catalog: sync in the mock (the form opens at once), async in Supabase (form waits). */
 export function peekCatalog(): Catalog | null {
   const d = getDb();
-  return { packages: d.packages, crew: d.crew, terms: d.settings.defaultTerms, payment: d.settings.defaultPayment };
+  return { packages: d.packages, crew: d.crew, terms: d.settings.defaultTerms, paymentInstructions: d.paymentInstructions.map((p) => piRow(d, p)) };
 }
 export async function loadCatalog(): Promise<Catalog> {
   return call(null, () => peekCatalog()!);
@@ -242,8 +242,96 @@ export async function saveDefaultPayment(p: PaymentInstruction): Promise<{ ok: t
     const errors = validatePayment(p);
     if (Object.keys(errors).length) return { ok: false as const, errors };
     const payment = cleanPayment(p);
-    transaction((d) => (d.settings.defaultPayment = payment));
+    transaction((d) => {
+      // Same as update_default_payment (023): into the library, renaming an On one with this bank + number.
+      const same = d.paymentInstructions.find((o) => o.isActive && piKey(o) === piKey(payment));
+      if (same) savePiTx(d, { ...payment, id: same.id });
+      else savePiTx(d, payment);
+      d.settings.defaultPayment = payment;
+    });
     return { ok: true as const, payment };
+  });
+}
+
+// ── Payment instructions library (migration 023) ────────────────────────────────────
+// Never deleted; Off = not offered for new picks. An edit reaches the bookings that use it, have no invoice and
+// aren't canceled. Same rules and error codes as save_payment_instruction / set_payment_instruction_active.
+export type PaymentInstructionInput = PaymentInstruction & { id?: string };
+export type PaymentInstructionErrors = Partial<Record<keyof PaymentInstruction, "invalid" | "duplicate">>;
+
+const piKey = (p: PaymentInstruction) => `${p.receiptName.trim().toLowerCase()}|${p.accountNumber.trim()}`;
+const piSnapshot = (p: PaymentInstruction): PaymentInstruction => ({ receiptName: p.receiptName, accountNumber: p.accountNumber, accountName: p.accountName });
+const piRow = (d: Db, p: PaymentInstructionItem): PaymentInstructionRow => {
+  const { createdAt: _c, ...rest } = clone(p);
+  const mine = d.bookings.filter((b) => b.paymentInstructionId === p.id);
+  return { ...rest, bookings: mine.length, pendingBookings: mine.filter((b) => followsLibrary(d, b)).length };
+};
+/** Still to be invoiced: no invoice that counts, not canceled. */
+const followsLibrary = (d: Db, b: Booking) => !b.canceledAt && invoicesOf(d, b.id).length === 0;
+
+export async function listPaymentInstructions(q: { tab?: "active" | "off"; search?: string } = {}): Promise<PaymentInstructionRow[]> {
+  return call(null, () => {
+    const d = getDb();
+    const s = (q.search ?? "").trim().toLowerCase();
+    return [...d.paymentInstructions]
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .filter((p) => (q.tab === "active" ? p.isActive : q.tab === "off" ? !p.isActive : true))
+      .filter((p) => !s || p.receiptName.toLowerCase().includes(s) || p.accountNumber.includes(s) || p.accountName.toLowerCase().includes(s))
+      .map((p) => piRow(d, p));
+  });
+}
+
+function paymentInstructionErrors(d: Db, a: PaymentInstructionInput): PaymentInstructionErrors {
+  const e: PaymentInstructionErrors = {};
+  for (const k of Object.keys(validatePayment(a)) as (keyof PaymentInstruction)[]) e[k] = "invalid";
+  const own = a.id ? d.paymentInstructions.find((p) => p.id === a.id) : undefined;
+  if (!Object.keys(e).length && (own?.isActive ?? true) && d.paymentInstructions.some((o) => o.isActive && o.id !== a.id && piKey(o) === piKey(a))) {
+    e.accountNumber = "duplicate";
+  }
+  return e;
+}
+
+function savePiTx(d: Db, a: PaymentInstructionInput): { item: PaymentInstructionItem; updatedBookings: number } {
+  const clean = cleanPayment(a);
+  const stamp = now().toISOString();
+  const existing = a.id ? d.paymentInstructions.find((p) => p.id === a.id) : undefined;
+  if (!existing) {
+    const item: PaymentInstructionItem = { id: `pi_${Date.now().toString(36)}${d.paymentInstructions.length}`, ...clean, isActive: true, createdAt: stamp, updatedAt: today() };
+    d.paymentInstructions.push(item);
+    return { item, updatedBookings: 0 };
+  }
+  Object.assign(existing, clean, { updatedAt: today() });
+  let updatedBookings = 0;
+  for (const b of d.bookings) {
+    if (b.paymentInstructionId !== existing.id || !followsLibrary(d, b)) continue;
+    if (JSON.stringify(b.paymentInstruction) === JSON.stringify(piSnapshot(existing))) continue;
+    b.paymentInstruction = piSnapshot(existing);
+    b.updatedAt = stamp;
+    updatedBookings++;
+  }
+  return { item: existing, updatedBookings };
+}
+
+export async function savePaymentInstruction(a: PaymentInstructionInput) {
+  return call("savePaymentInstruction", () => {
+    const d = getDb();
+    if (a.id && !d.paymentInstructions.some((p) => p.id === a.id)) throw new Error("not_found");
+    const errors = paymentInstructionErrors(d, a);
+    if (Object.keys(errors).length) return { ok: false as const, errors };
+    const { item, updatedBookings } = transaction((db) => savePiTx(db, a));
+    return { ok: true as const, instruction: piRow(getDb(), item), updatedBookings };
+  });
+}
+
+/** On / Off. Off never touches a booking; On is refused while another On one has this bank + number. */
+export async function setPaymentInstructionActive(id: string, active: boolean) {
+  return call("savePaymentInstruction", () => {
+    const d = getDb();
+    const p = d.paymentInstructions.find((x) => x.id === id);
+    if (!p) throw new Error("not_found");
+    if (active && !p.isActive && d.paymentInstructions.some((o) => o.isActive && o.id !== id && piKey(o) === piKey(p))) return { ok: false as const, error: "duplicate" as const };
+    if (p.isActive !== active) transaction((db) => Object.assign(db.paymentInstructions.find((x) => x.id === id)!, { isActive: active, updatedAt: today() }));
+    return { ok: true as const, instruction: piRow(getDb(), getDb().paymentInstructions.find((x) => x.id === id)!) };
   });
 }
 
@@ -459,13 +547,15 @@ export type BookingInput = {
   items: { name: string; price: number | null; qty: number | null }[];
   crewIds: string[];
   terms: string;
-  /** Left out → a new booking gets the studio default, an existing one keeps its own (it can never be empty). */
-  paymentInstruction?: PaymentInstruction;
+  /** The library entry picked (023): required on a new booking. Left out on an edit → the booking keeps its own. */
+  paymentInstructionId?: string | null;
+  /** "Use latest": copy the current library details of the same entry again. */
+  refreshPayment?: boolean;
   /** P7 optimistic concurrency: the `updatedAt` the form loaded. Someone else saved since → errors.booking = "conflict". */
   expectedUpdatedAt?: string;
 };
-export type BookingErrorCode = "required" | "length" | "invalid" | "archived" | "too_long" | "below_paid" | "canceled" | "conflict";
-export type BookingErrors = Partial<Record<"clientName" | "clientPhone" | "packageId" | "bookingDate" | "eventStart" | "location" | "notes" | "terms" | "paymentInstruction" | "total" | "booking", BookingErrorCode>> & {
+export type BookingErrorCode = "required" | "length" | "invalid" | "archived" | "inactive" | "too_long" | "below_paid" | "canceled" | "conflict";
+export type BookingErrors = Partial<Record<"clientName" | "clientPhone" | "packageId" | "bookingDate" | "eventStart" | "location" | "notes" | "terms" | "paymentInstructionId" | "total" | "booking", BookingErrorCode>> & {
   items?: Record<number, Partial<Record<"name" | "price" | "qty", "required" | "invalid">>>;
   minimumTotal?: number;
 };
@@ -489,7 +579,11 @@ export function validateBookingInput(d: Db, a: BookingInput): BookingErrors {
   if ((a.location ?? "").length > LIMITS.locationMax) e.location = "too_long";
   if ((a.notes ?? "").length > LIMITS.notesMax) e.notes = "too_long";
   if (a.terms.length > LIMITS.termsMax) e.terms = "too_long";
-  if (a.paymentInstruction && Object.keys(validatePayment(a.paymentInstruction)).length) e.paymentInstruction = "invalid";
+  // 023: picked by id. A new booking needs one; an Off one is only kept by the booking that already has it.
+  const pi = a.paymentInstructionId ? d.paymentInstructions.find((p) => p.id === a.paymentInstructionId) : undefined;
+  if (!pi) {
+    if (!existing || a.paymentInstructionId) e.paymentInstructionId = "required";
+  } else if (!pi.isActive && existing?.paymentInstructionId !== pi.id) e.paymentInstructionId = "inactive";
   a.items.forEach((it, i) => {
     const ie: Partial<Record<"name" | "price" | "qty", "required" | "invalid">> = {};
     if (!it.name.trim()) ie.name = "required";
@@ -525,6 +619,9 @@ function saveBookingTx(d: Db, a: BookingInput): Booking {
   const stamp = now().toISOString();
   const existing = a.id ? d.bookings.find((b) => b.id === a.id) : undefined;
   const repick = !existing || existing.packageId !== pkg.id; // snapshot only on (re)pick — US-0
+  // Payment details are copied from the library, never from the form: on a new pick or "Use latest" only (023).
+  const pi = d.paymentInstructions.find((p) => p.id === a.paymentInstructionId);
+  const repickPayment = !!pi && (!existing || existing.paymentInstructionId !== pi.id || !!a.refreshPayment);
   const b: Booking = existing ?? {
     id: `bk_${Date.now().toString(36)}`,
     ref: nextNumber(d, "booking", year()),
@@ -539,7 +636,8 @@ function saveBookingTx(d: Db, a: BookingInput): Booking {
     location: "",
     notes: "",
     terms: "",
-    paymentInstruction: { ...d.settings.defaultPayment },
+    paymentInstruction: piSnapshot(pi!),
+    paymentInstructionId: pi!.id,
     items: [],
     crewIds: [],
     total: 0,
@@ -563,7 +661,7 @@ function saveBookingTx(d: Db, a: BookingInput): Booking {
     location: (a.location ?? "").trim(),
     notes: (a.notes ?? "").trim(),
     terms: a.terms,
-    ...(a.paymentInstruction ? { paymentInstruction: cleanPayment(a.paymentInstruction) } : {}),
+    ...(repickPayment ? { paymentInstruction: piSnapshot(pi), paymentInstructionId: pi.id } : {}),
     items: a.items.map((it, i) => ({ id: `${b.id}_i${i + 1}`, name: it.name.trim(), price: it.price!, qty: it.qty! })),
     crewIds: [...new Set(a.crewIds)].filter((c) => d.crew.some((x) => x.id === c)),
     updatedAt: stamp,

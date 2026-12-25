@@ -60,7 +60,7 @@ const TEST_HELPERS = `
   create function test_only.meta(m jsonb) returns jsonb language sql stable security definer set search_path = '' as $$
     select m || jsonb_build_object('workspace_id', test_only.ws()) $$;
   do $$ declare t text; begin
-    foreach t in array array['profiles','crew','packages','bookings','booking_items','booking_crew','invoices','booking_counters','invoice_counters'] loop
+    foreach t in array array['profiles','crew','packages','bookings','booking_items','booking_crew','invoices','booking_counters','invoice_counters','payment_instructions'] loop
       execute format('alter table public.%I alter column workspace_id set default test_only.ws()', t);
     end loop;
   end $$;
@@ -96,7 +96,9 @@ export const seedBefore016 = () => {
   // Statement by statement: drop the workspaces insert, and the workspace column from every other table.
   const out = s
     .split(/(?=^insert into )/m)
-    .filter((x) => !x.startsWith("insert into public.workspaces "))
+    // Payment instructions came with 023: drop that insert and the bookings' link to it too.
+    .filter((x) => !x.startsWith("insert into public.workspaces ") && !x.startsWith("insert into public.payment_instructions "))
+    .map((x) => (x.startsWith("insert into public.bookings ") ? x.replace(", payment_instruction_id", "").replace(/::jsonb, ('[0-9a-f-]{36}'|null), /g, "::jsonb, ") : x))
     .map((x) => (x.startsWith("insert into public.workspace_settings ") || !x.startsWith("insert into ") ? x : x.replace("(workspace_id, ", "(").replaceAll(`('${ws}', `, "(")))
     .join("");
   return out;

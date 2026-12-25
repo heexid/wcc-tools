@@ -22,6 +22,7 @@ const MODULES: Record<ModuleId, { name: string; href: string; art: string }> = {
   booking: { name: "Booking", href: "/bookings", art: "bookings" },
   packages: { name: "Packages", href: "/packages", art: "package-lib" },
   crew: { name: "Crew", href: "/crew", art: "crew" },
+  payments: { name: "Payment instructions", href: "/payment-instructions", art: "payments" },
 };
 
 export function MobileTopBar({

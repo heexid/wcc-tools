@@ -25,8 +25,14 @@ export type Person = { crewId: string; name: string; jobTitle: string; type: "ad
 /** `role` is the job title; `userId` links the entry to a login (only the crew lists carry it, not booking detail). */
 export type Crew = { id: string; name: string; role: string; isActive: boolean; userId?: string | null };
 
-/** Where the client pays (printed on every invoice) — every booking has one (Figma lane I). */
+/** Where the client pays (printed on every invoice): the details a booking keeps, copied from the library. */
 export type PaymentInstruction = { receiptName: string; accountNumber: string; accountName: string };
+
+/** One bank account in the workspace's library (migration 023). Never deleted; Off = not offered for new picks. */
+export type PaymentInstructionItem = PaymentInstruction & { id: string; isActive: boolean; createdAt: string; updatedAt: ISODate };
+/** A library row as the Payment instructions page lists it: how many bookings picked it, and how many of those an
+ *  edit would reach (no invoice yet, not canceled). */
+export type PaymentInstructionRow = Omit<PaymentInstructionItem, "createdAt"> & { bookings: number; pendingBookings: number };
 
 /** Business information (Workspace settings → Business information, PRD US-14). Printed in the invoice PDF's Brand row. `logo` is a PNG / JPEG data URL (≤ 256 px); null = no logo, the PDF shows the name's initials. */
 export type Business = { name: string; address: string; phone: string; email: string; logo?: string | null };
@@ -51,6 +57,8 @@ export type Booking = {
   notes: string;
   terms: string;
   paymentInstruction: PaymentInstruction;
+  /** The library entry it was copied from; null = details from before the library that match none ("Not in library"). */
+  paymentInstructionId: string | null;
   items: BookingItem[];
   crewIds: string[];
   total: number; // derived, recomputed on every write
@@ -144,6 +152,7 @@ export type Db = {
   version: number;
   fixture: string;
   packages: Package[];
+  paymentInstructions: PaymentInstructionItem[];
   crew: Crew[];
   bookings: Booking[];
   invoices: Invoice[];
@@ -151,6 +160,6 @@ export type Db = {
   /** Prototype-only credential store (never shipped): the mock auth checks against it. */
   password: string;
   counters: { booking: Record<number, number>; invoice: Record<number, number> };
-  /** `defaultPayment` prefills every new booking's payment instruction. */
+  /** `defaultPayment`: the Ready step's account, kept until phase C drops it. New bookings start empty (023). */
   settings: { defaultTerms: string; defaultPayment: PaymentInstruction; business: Business };
 };

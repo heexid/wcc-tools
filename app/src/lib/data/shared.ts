@@ -27,12 +27,12 @@ export const newPasswordRules = (next: string) => ({
 export const nextInvoiceTypes = (b: { invoiceCount: number }) => allowedInvoiceTypes(b.invoiceCount);
 
 /** What the booking form needs before it can open: every package (incl. archived — an edited booking keeps
- *  its own), every crew member, and the workspace defaults that prefill a new booking. */
+ *  its own), every crew member, every payment instruction (incl. Off — same reason) and the default terms. */
 export type Catalog = {
   packages: import("./types").Package[];
   crew: import("./types").Crew[];
   terms: string;
-  payment: import("./types").PaymentInstruction;
+  paymentInstructions: import("./types").PaymentInstructionRow[];
 };
 
 /** Sync profile cache both sources expose (header, role). Notified after login / name change / logout. */

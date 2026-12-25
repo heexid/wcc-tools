@@ -10,7 +10,8 @@ create temp table v (k text primary key, j jsonb);
 grant all on v to authenticated;
 create function pg_temp.base() returns jsonb language sql as $$
   select jsonb_build_object('clientName', 'Version Client', 'clientPhone', '081234567890', 'bookingDate', '2026-12-29', 'crewIds', '[]'::jsonb, 'terms', '',
-    'packageId', (select id from public.packages where name = 'Silver Package'), 'items', '[{"name":"Album","price":100,"qty":1}]'::jsonb)
+    'packageId', (select id from public.packages where name = 'Silver Package'), 'items', '[{"name":"Album","price":100,"qty":1}]'::jsonb,
+    'paymentInstructionId', (select id from public.payment_instructions where receipt_name = 'Bank BCA' and is_active))
 $$;
 
 insert into v select 'new', public.save_booking(pg_temp.base());
