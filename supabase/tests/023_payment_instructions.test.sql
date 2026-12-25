@@ -1,7 +1,7 @@
 -- 023 · Payment instructions library: never deleted, On / Off, picked by id, snapshot built by the database, an edit
 -- reaches only the bookings still to be invoiced, and the backfill (context/PAYMENT-INSTRUCTIONS-PLAN.md §4 tests).
 begin;
-select plan(50);
+select plan(52);
 
 create temp table w as select (select id from public.workspaces where slug = 'main') as a, '00000000-0000-4000-8000-0000000023b0'::uuid as b;
 insert into public.workspaces (id, slug, name) select b, 'studio-pi', 'Studio PI' from w;
@@ -149,8 +149,12 @@ select w.b, x.n, '+6281234567890', (select id from public.packages where name = 
                   ('Old Two', '{"receiptName":"BANK B","accountNumber":"5550001","accountName":"Other Name"}', 'BK-2026-9902'),
                   ('Old Three', '{"receiptName":"Bank C","accountNumber":"7770001","accountName":"Studio PI"}', 'BK-2026-9903')) x(n, p, r);
 alter table public.bookings enable trigger bookings_derive;
+create temp table before_backfill as select id, updated_at from public.bookings where workspace_id = (select b from w);
 select public.backfill_payment_instructions();
 select public.backfill_payment_instructions();
+select is((select count(*)::int from public.bookings x join before_backfill y using (id) where x.updated_at <> y.updated_at), 0,
+          'linking keeps every booking''s version (open edit forms don''t conflict)');
+select ok((select tgenabled = 'O' from pg_trigger where tgname = 'bookings_derive'), 'bookings_derive is on again after the backfill');
 select is((select count(*)::int from public.payment_instructions where workspace_id = (select b from w)), 3, 'backfill: one per distinct account, twice run = once');
 select is((select string_agg(receipt_name || ':' || is_active, ', ' order by receipt_name) from public.payment_instructions where workspace_id = (select b from w)),
           'BANK B:false, Bank B:true, Bank C:true', 'a second name for an On bank + number comes in Off');

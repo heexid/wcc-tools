@@ -538,7 +538,9 @@ begin
             r.last_used, greatest(r.last_used, now()));
   end loop;
 
-  -- updated_at untouched: linking isn't an edit, and open forms keep their version.
+  -- updated_at untouched: linking isn't an edit, and open forms keep their version. bookings_derive would bump it
+  -- (any stored field changing is an edit to it), and nothing it derives changes here, so it's off for this one update.
+  alter table public.bookings disable trigger bookings_derive;
   update public.bookings b
      set payment_instruction_id = (
            select o.id from public.payment_instructions o
@@ -546,6 +548,7 @@ begin
               and o.account_number = b.payment_instruction ->> 'accountNumber' and o.account_name = btrim(b.payment_instruction ->> 'accountName')
             order by o.is_active desc, o.created_at limit 1)
    where b.payment_instruction_id is null;
+  alter table public.bookings enable trigger bookings_derive;
 end;
 $$;
 revoke execute on function public.backfill_payment_instructions() from public, anon, authenticated;
